@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.pyc
+
+# Virtual env
+venv/
+
+# Datasets (VERY IMPORTANT)
+data/
+Binary_Classifier_data/
+damage_type_data/
+
+# Temporary uploads
+temp_uploads/
+
+# Model weights
+*.pth
+
+# Environment
+.env
+
+# OS junk
+.DS_Store
+
+# Debug / scripts
+Useful_Ref_Scripts/
