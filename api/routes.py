@@ -6,6 +6,10 @@ from models.damage_model_type import detect_damage_type, analyze_damage_depth
 from models.intent_model import detect_intent
 from services.fusion_service import create_service_request
 from models.binary_model import detect_clean_or_damage
+from models.yolo_damage_model import detect_damage_yolo
+
+
+
 
 router = APIRouter()
 
@@ -21,16 +25,25 @@ def analyze_vehicle(text: str = Form(...),vehicle_type: str = Form(None), image:
          
         image.file.seek(0)
         status=detect_clean_or_damage(image)
-
         if status=='clean':
             return{"result":"No damage detected","status":"clean"}
-
+        
+        #save file
         image.file.seek(0)
-
         file_id = str(uuid.uuid4())
         file_path = os.path.join(UPLOAD_DIR, file_id + ".jpg")
         with open(file_path, "wb") as buffer:
             shutil.copyfileobj(image.file, buffer)
+        
+        #Run Yolo post saving 
+        detections = detect_damage_yolo(file_path)
+        if len(detections) == 0:
+            print("YOLO found no damage → fallback to classifier")
+            best_detection = None
+        else:
+            best_detection = detections[0]
+
+        
 
         vehicle_type_input=vehicle_type.strip() if vehicle_type else None
 
@@ -46,7 +59,11 @@ def analyze_vehicle(text: str = Form(...),vehicle_type: str = Form(None), image:
         damage_label=damage_type["label"]
         damage_conf=damage_type["confidence"]
 
-        damage_info = analyze_damage_depth(file_path)
+        if best_detection:
+            bbox = best_detection["bbox"]
+            damage_info = analyze_damage_depth(file_path, bbox=bbox)
+        else:
+            damage_info = analyze_damage_depth(file_path)
         
         raw_severity = damage_info.get("result", "unknown")
         
@@ -112,12 +129,14 @@ def analyze_vehicle(text: str = Form(...),vehicle_type: str = Form(None), image:
             "damage": {
                 "detections": [
                 {
-                    "type": damage_label,
-                    "confidence": damage_conf, 
+                    "type": best_detection["label"] if best_detection else damage_label,
+                    "confidence": best_detection["confidence"] if best_detection else damage_conf,
+                    "bbox": best_detection["bbox"] if best_detection else None,
+                    "area_ratio": best_detection.get("area_ratio") if best_detection else None,
                     "severity": severity,
                     "source": primary_source,
                     "sources":sources,
-                    "visuals":{"gradcam_available":severity_signal in ["hybrid"],
+                    "visuals":{"gradcam_available":damage_info.get("heatmap") is not None,
                                "depth_available":True}
                 }
                 ],
@@ -125,7 +144,7 @@ def analyze_vehicle(text: str = Form(...),vehicle_type: str = Form(None), image:
             },
 
             "intent": {
-                "user_intent": customer_intent,
+                "user_intent": customer_intent, 
                 "recommended_intent":recommended_intent,
                 "priority": priority
             },

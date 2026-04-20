@@ -4,8 +4,7 @@ import cv2
 import numpy as np
 
 # PATH
-image_path =r"E:\E drive\Python Practice\Udemy_DA_python\AI-ML-Intersnship-Vehicle Damage Detection Project\data\CarDD_release_Dataset\CarDD_release\CarDD_SOD\CarDD-TE\CarDD-TE-Image\000012.jpg"
-
+image_path =r"E:\E drive\Python Practice\Udemy_DA_python\AI-ML-Intersnship-Vehicle Damage Detection Project\damage_type_data\val\tire flat\665_1013.jpg" 
 output = analyze_damage_depth(image_path)
 
 

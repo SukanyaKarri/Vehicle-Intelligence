@@ -24,16 +24,16 @@ class GuidedReLU(torch.autograd.Function):
         return grad_input
     
 
-def detect_damage_type_from_path(image_path):
-    from PIL import Image
-    image = Image.open(image_path).convert("RGB")
-    image = transform(image).unsqueeze(0)
+#def detect_damage_type_from_path(image_path):
+    #from PIL import Image
+    #image = Image.open(image_path).convert("RGB")
+    #image = transform(image).unsqueeze(0)
 
-    with torch.no_grad():
-        outputs = model(image)
+    #with torch.no_grad():
+        #outputs = model(image)
 
-    _, predicted = torch.max(outputs, 1)
-    return class_names[predicted.item()]
+    #_, predicted = torch.max(outputs, 1)
+    #return class_names[predicted.item()]
 
 
 def guided_relu_hook(module, grad_input, grad_output):
@@ -249,118 +249,127 @@ def guided_gradcam(image_path):
     return guided_cam
 
 
-def analyze_damage_depth(image_path):
+def analyze_damage_depth(image_path, bbox=None):
     import cv2
     import numpy as np
     from models.depth_model import get_depth_map
 
-    #  DECISION: GRAD-CAM OR NOT
-    result=generate_heatmap(image_path)
-    
+    #  1. GRAD-CAM (always runs — used for overlay visual even when YOLO mask is used- visual explainabitly) 
+    result = generate_heatmap(image_path)
+
     if result is None:
-        heatmap = None
+        cam, heatmap = None, None
     else:
         cam, superimposed = result
-        if cam is None or np.max(cam) < 0.2:
-            print("Weak Grad-CAM → fallback to depth only")
-            heatmap = None
+        if cam is None or np.max(cam) < 0.05:
+            print("Weak Grad-CAM → fallback")
+            cam, heatmap = None, None
         else:
             heatmap = superimposed
- 
-    #depth 
+
+    # 2. DEPTH MAP 
     depth = get_depth_map(image_path)
-    depth_score=float(np.var(depth))
+    depth_score = float(np.var(depth)) if depth is not None else 0
 
     if depth is None:
         return {
-            "result": "Depth error",
-            "heatmap": None,
-            "Guided_Grad_CAM": None,
-            "mask": None,
-            "depth": None,
-            "damage_depth": None,
-            "overlay": None
+            "result":         "Depth error",
+            "depth_score":    0,
+            "severity_signal": "none",
+            "heatmap":        None,
+            "mask":           None,
+            "depth":          None,
+            "damage_depth":   None,
+            "overlay":        None,
         }
-    if heatmap is None and depth is not None:
-        severity_signal = "depth-driven"
-    elif heatmap is not None and depth is not None:
-        severity_signal = "hybrid"
-    else:
-        severity_signal = "unknown"
-  
-    # 4. MASK CREATION
-    
-    region_reliable=True
 
-    if heatmap is None:
-        mask = np.ones(depth.shape[:2], dtype=np.uint8) * 255
-        region_reliable=False
+    #  3. MASK CREATION (priority_flow: YOLO bbox > GradCAM > full image) 
     
+    region_reliable = True
 
-    else:
+    if bbox is not None:
+        # YOLO bbox → scale from original image coords to depth map coords
         try:
-        # Resize CAM to match depth
-            cam_resized = cv2.resize(cam, (depth.shape[1], depth.shape[0]))
+            orig = cv2.imread(image_path)
+            if orig is not None:
+                scale_x = depth.shape[1] / orig.shape[1]
+                scale_y = depth.shape[0] / orig.shape[0]
+                x1 = int(bbox[0] * scale_x)
+                y1 = int(bbox[1] * scale_y)
+                x2 = int(bbox[2] * scale_x)
+                y2 = int(bbox[3] * scale_y)
+            else:
+                x1, y1, x2, y2 = bbox 
 
-        # Normalize to 0–255
-            cam_resized = (cam_resized - cam_resized.min()) / (cam_resized.max() - cam_resized.min() + 1e-8)
-            cam_resized = (cam_resized * 255).astype(np.uint8)
-
-        # Threshold
-            thresh = int(np.max(cam_resized) * 0.26)
-            _, mask = cv2.threshold(cam_resized, thresh, 255, cv2.THRESH_BINARY)
-            mask = cv2.GaussianBlur(mask, (9,9), 0)
-            _, mask = cv2.threshold(mask, 50, 255, cv2.THRESH_BINARY)
-            kernel = np.ones((4,4), np.uint8)
-            mask = cv2.dilate(mask, kernel, iterations=2)
+            mask = np.zeros(depth.shape[:2], dtype=np.uint8)
+            mask[y1:y2, x1:x2] = 255
+            severity_signal = "yolo+depth"
+            print("Mask source: YOLO bbox")
 
         except Exception as e:
-            print("Mask creation failed → fallback:", e)
+            print("YOLO mask failed → fallback to GradCAM:", e)
+            bbox = None  # drop into GradCAM path below
+
+    if bbox is None:
+        if heatmap is not None:
+            try:
+                cam_resized = cv2.resize(cam, (depth.shape[1], depth.shape[0]))
+                cam_resized = (cam_resized - cam_resized.min()) / (cam_resized.max() - cam_resized.min() + 1e-8)
+                cam_resized = (cam_resized * 255).astype(np.uint8)
+
+                thresh = int(np.max(cam_resized) * 0.26)
+                _, mask = cv2.threshold(cam_resized, thresh, 255, cv2.THRESH_BINARY)
+                mask = cv2.GaussianBlur(mask, (9, 9), 0)
+                _, mask = cv2.threshold(mask, 50, 255, cv2.THRESH_BINARY)
+                kernel = np.ones((4, 4), np.uint8)
+                mask = cv2.dilate(mask, kernel, iterations=2)
+                severity_signal = "hybrid"
+                print("Mask source: GradCAM")
+
+            except Exception as e:
+                print("GradCAM mask failed → full image fallback:", e)
+                mask = np.ones(depth.shape[:2], dtype=np.uint8) * 255
+                severity_signal = "depth-driven"
+                region_reliable = False
+        else:
             mask = np.ones(depth.shape[:2], dtype=np.uint8) * 255
-            region_reliable=False
+            severity_signal = "depth-driven"
+            region_reliable = False
+            print("Mask source: full image (no YOLO, no GradCAM)")
 
-
-    # Ensure correct type
+    # ── 4. MASK SAFETY CHECKS ───────────────────────────────────
     if mask.dtype != np.uint8:
         mask = mask.astype(np.uint8)
 
-    # Ensure correct size
     if mask.shape != depth.shape[:2]:
-        mask = cv2.resize(mask, (depth.shape[1], depth.shape[0]))
+        mask = cv2.resize(mask, (depth.shape[1], depth.shape[0]), interpolation=cv2.INTER_NEAREST)
 
-    
-    # Fallback if empty mask
     if np.count_nonzero(mask) == 0:
-        print("Empty mask → fallback to full image")
+        print("Empty mask → full image fallback")
         mask = np.ones(depth.shape[:2], dtype=np.uint8) * 255
-        region_reliable=False
+        region_reliable = False
 
-        
-    # 5. DAMAGE DEPTH
-  
+    # ── 5. DAMAGE DEPTH ─────────────────────────────────────────
     damage_depth = cv2.bitwise_and(depth, depth, mask=mask)
-
     values = damage_depth[damage_depth > 0]
+
     if len(values) == 0:
         return {
-            "result": "No damage region detected",
-            "heatmap": heatmap,
-            "Guided_Grad_CAM": None,
-            "mask": mask,
-            "depth": depth,
-            "damage_depth": damage_depth,
-            "overlay": None,
-            "region_reliable":False
+            "result":          "No damage region detected",
+            "depth_score":     depth_score,
+            "severity_signal": severity_signal,
+            "heatmap":         heatmap,
+            "mask":            mask,
+            "depth":           depth,
+            "damage_depth":    damage_depth,
+            "overlay":         None,
+            "region_reliable": False,
         }
 
-    
-    # 6. VARIANCE (KEY SIGNAL)
-   
-    variance = np.var(values)
-    print("Depth variance:", variance)
+    # ── 6. VARIANCE → SEVERITY ──────────────────────────────────
+    variance = float(np.var(values))
+    print(f"Depth variance: {variance:.2f}  |  mask source: {severity_signal}")
 
-    # 8. SEVERITY
-   
     if variance > 500:
         result_text = "Severe damage"
     elif variance > 200:
@@ -368,31 +377,28 @@ def analyze_damage_depth(image_path):
     else:
         result_text = "Surface damage"
 
-   
-   # 10. OVERLAY
-    
+    # ── 7. OVERLAY (visual) ─────────────────────────────────────
     original = cv2.imread(image_path)
     original = cv2.resize(original, (224, 224))
 
-    if heatmap is None:
-        overlay = original.copy()
-    else:
+    if heatmap is not None:
         try:
             heatmap_resized = cv2.resize(heatmap, (224, 224))
             overlay = cv2.addWeighted(original, 0.6, heatmap_resized, 0.4, 0)
-        except:
+        except Exception:
             overlay = original.copy()
+    else:
+        overlay = original.copy()
 
-    
-    # 11. OUTPUT
-   
+    # ── 8. OUTPUT ───────────────────────────────────────────────
     return {
-        "result": result_text,
-        "depth_score":depth_score,
-        "severity_signal":severity_signal,
-        "heatmap": heatmap,
-        "mask": mask,
-        "depth": depth,
-        "damage_depth": damage_depth,
-        "overlay": overlay
+        "result":          result_text,
+        "depth_score":     depth_score,
+        "severity_signal": severity_signal,
+        "heatmap":         heatmap,
+        "mask":            mask,
+        "depth":           depth,
+        "damage_depth":    damage_depth,
+        "overlay":         overlay,
+        "region_reliable": region_reliable,
     }
