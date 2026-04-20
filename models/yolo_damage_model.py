@@ -1,4 +1,3 @@
-#(r"E:\E drive\Python Practice\Udemy_DA_python\AI-ML-Intersnship-Vehicle Damage Detection Project\runs\detect\train-2\weights\best.pt")
 
 from ultralytics import YOLO
 import os

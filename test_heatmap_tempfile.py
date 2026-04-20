@@ -3,7 +3,7 @@ import cv2
 import numpy as np
 
 # image path
-image_path = r"E:\E drive\Python Practice\Udemy_DA_python\AI-ML-Intersnship-Vehicle Damage Detection Project\damage_type_data\val\tire flat\665_1013.jpg" 
+image_path = r"C:\Users\ABC\OneDrive\Pictures\My\Vehicle Detection Sample Damge Files\Multiple-d.jpg"
 cam,heatmap = generate_heatmap(image_path)
 
 print(type(heatmap))

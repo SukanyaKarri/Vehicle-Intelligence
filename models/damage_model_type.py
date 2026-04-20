@@ -24,16 +24,6 @@ class GuidedReLU(torch.autograd.Function):
         return grad_input
     
 
-#def detect_damage_type_from_path(image_path):
-    #from PIL import Image
-    #image = Image.open(image_path).convert("RGB")
-    #image = transform(image).unsqueeze(0)
-
-    #with torch.no_grad():
-        #outputs = model(image)
-
-    #_, predicted = torch.max(outputs, 1)
-    #return class_names[predicted.item()]
 
 
 def guided_relu_hook(module, grad_input, grad_output):
@@ -370,12 +360,12 @@ def analyze_damage_depth(image_path, bbox=None):
     variance = float(np.var(values))
     print(f"Depth variance: {variance:.2f}  |  mask source: {severity_signal}")
 
-    if variance > 500:
-        result_text = "Severe damage"
-    elif variance > 200:
-        result_text = "Moderate damage"
-    else:
-        result_text = "Surface damage"
+    #if variance > 500:
+        #result_text = "Severe damage"
+    #elif variance > 200:
+        #result_text = "Moderate damage"
+    #else:
+        #result_text = "Surface damage"
 
     # ── 7. OVERLAY (visual) ─────────────────────────────────────
     original = cv2.imread(image_path)
@@ -392,7 +382,7 @@ def analyze_damage_depth(image_path, bbox=None):
 
     # ── 8. OUTPUT ───────────────────────────────────────────────
     return {
-        "result":          result_text,
+        "depth_variance":  variance,
         "depth_score":     depth_score,
         "severity_signal": severity_signal,
         "heatmap":         heatmap,

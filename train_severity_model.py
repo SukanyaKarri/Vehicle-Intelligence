@@ -1,0 +1,87 @@
+import os
+import torch
+import torch.nn as nn
+import torch.optim as optim
+from torchvision import datasets, transforms, models
+from torch.utils.data import DataLoader
+
+# ===== PATHS =====
+DATA_DIR = "severity_data"
+MODEL_SAVE_PATH = "severity_model.pth"
+
+# ===== DEVICE =====
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+# ===== TRANSFORMS =====
+transform = transforms.Compose([
+    transforms.Resize((224, 224)),
+    transforms.RandomHorizontalFlip(),
+    transforms.RandomRotation(10),
+    transforms.ToTensor(),
+])
+
+# ===== DATASET =====
+train_dataset = datasets.ImageFolder(os.path.join(DATA_DIR, "train"), transform=transform)
+val_dataset   = datasets.ImageFolder(os.path.join(DATA_DIR, "val"), transform=transform)
+
+train_loader = DataLoader(train_dataset, batch_size=16, shuffle=True)
+val_loader   = DataLoader(val_dataset, batch_size=16, shuffle=False)
+
+class_names = train_dataset.classes
+print("Classes:", class_names)
+
+# ===== MODEL =====
+model = models.resnet18(weights=None)
+model.fc = nn.Linear(model.fc.in_features, 3)
+model = model.to(device)
+
+# ===== LOSS + OPTIMIZER =====
+criterion = nn.CrossEntropyLoss()
+optimizer = optim.Adam(model.parameters(), lr=0.0003)
+
+# ===== TRAIN LOOP =====
+EPOCHS = 10
+
+for epoch in range(EPOCHS):
+    model.train()
+    total_loss = 0
+
+    for images, labels in train_loader:
+        images, labels = images.to(device), labels.to(device)
+
+        optimizer.zero_grad()
+
+        outputs = model(images)
+        loss = criterion(outputs, labels)
+
+        loss.backward()
+        optimizer.step()
+
+        total_loss += loss.item()
+
+    # ===== VALIDATION =====
+    model.eval()
+    correct = 0
+    total = 0
+
+    with torch.no_grad():
+        for images, labels in val_loader:
+            images, labels = images.to(device), labels.to(device)
+
+            outputs = model(images)
+            _, preds = torch.max(outputs, 1)
+
+            correct += (preds == labels).sum().item()
+            total += labels.size(0)
+
+    acc = 100 * correct / total
+
+    print(f"Epoch [{epoch+1}/{EPOCHS}] Loss: {total_loss:.4f} | Val Acc: {acc:.2f}%")
+
+# ===== SAVE MODEL =====
+torch.save({
+    "model_state": model.state_dict(),
+    "classes": class_names
+}, MODEL_SAVE_PATH)
+
+print("Model saved at:", MODEL_SAVE_PATH)

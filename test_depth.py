@@ -4,13 +4,12 @@ import cv2
 import numpy as np
 
 # PATH
-image_path =r"E:\E drive\Python Practice\Udemy_DA_python\AI-ML-Intersnship-Vehicle Damage Detection Project\damage_type_data\val\tire flat\665_1013.jpg" 
+image_path =r"C:\Users\ABC\OneDrive\Pictures\My\Vehicle Detection Sample Damge Files\Multiple-d.jpg"
 output = analyze_damage_depth(image_path)
 
+print("Depth score:", output.get("depth_score"))
+print("Available keys:", output.keys())
 
-
-print("Damage severity:", output["result"])
-print("Output keys:", output.keys())
 
 print("----------------______--------------------")
 
@@ -79,7 +78,7 @@ def show_all_outputs(image_path, output):
         axes[1, 2].imshow(np.zeros_like(original))
    
     
-    plt.suptitle(f"Result: {output['result']}", fontsize=14)    
+    plt.suptitle(f"Result: {output.get("depth_score")}", fontsize=14)    
     plt.tight_layout()
     plt.show()
 
