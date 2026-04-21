@@ -2,7 +2,7 @@ from fastapi import APIRouter, UploadFile, File, Form
 import os, uuid, shutil
 
 from models.vehicle_model import detect_vehicle
-from models.damage_model_type import detect_damage_type, analyze_damage_depth
+from models.damage_model_type import  analyze_damage_depth
 from models.intent_model import detect_intent
 from services.fusion_service import create_service_request
 from models.binary_model import detect_clean_or_damage
@@ -10,6 +10,7 @@ from models.yolo_damage_model import detect_damage_yolo
 import cv2
 from models.severity_model import predict_severity
 from models.damage_model_type import analyze_damage_depth
+from utils.report_generator import generate_damage_report
 
 router = APIRouter()
 
@@ -41,6 +42,13 @@ def analyze_vehicle(text: str = Form(...),vehicle_type: str = Form(None), image:
 
         with open(file_path, "wb") as buffer:
             shutil.copyfileobj(image.file, buffer)
+
+        vehicle_type_input=vehicle_type.strip() if vehicle_type else None 
+        if vehicle_type_input: 
+            final_vehicle=vehicle_type_input
+            vehicle_conf=1.0                    #user_provided 
+        else:
+            final_vehicle,vehicle_conf=detect_vehicle(file_path)
 
         image_cv = cv2.imread(file_path)
 
@@ -115,18 +123,30 @@ def analyze_vehicle(text: str = Form(...),vehicle_type: str = Form(None), image:
 
         # ===== 7. SERVICE =====
         service_request = create_service_request(
-            vehicle_type or "unknown",
+            final_vehicle,
             [r["type"] for r in results],
             customer_intent,
             overall_severity,
             priority
         )
 
-        # ===== FINAL RESPONSE =====
+        
+        report = generate_damage_report(final_vehicle,                       #need to get this from vehicle type function
+            results,
+            overall_severity,
+            customer_intent,
+            priority
+        )
+
+            # ===== FINAL RESPONSE =====
         return {
+                "vehicle": {
+                    "confidence": vehicle_conf,
+                    "type": final_vehicle
+            },
             "damage": {
-                "detections": results,
-                "overall_severity": overall_severity
+                    "detections": results,
+                    "overall_severity": overall_severity
             },
             "intent": {
                 "user_intent": customer_intent,
@@ -136,9 +156,10 @@ def analyze_vehicle(text: str = Form(...),vehicle_type: str = Form(None), image:
             "service": {
                 "recommended_action": "Repair required" if overall_severity != "minor" else "Monitor",
                 "priority": priority
-            },
+        },
+            "report": report,   
             "metadata": service_request["metadata"]
-        }
+    }
 
     except Exception as e:
         print("\n ERROR:", str(e))
