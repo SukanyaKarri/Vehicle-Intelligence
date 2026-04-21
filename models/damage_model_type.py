@@ -23,9 +23,6 @@ class GuidedReLU(torch.autograd.Function):
 
         return grad_input
     
-
-
-
 def guided_relu_hook(module, grad_input, grad_output):
     # grad_input is a tuple
     return (torch.clamp(grad_input[0], min=0),)
@@ -71,7 +68,6 @@ def backward_hook(module, grad_in, grad_out):
     gradients.append(grad_out[0])
 
     
-
 # Hook last conv layer
 target_layer = model.layer4[-1].conv2
 target_layer.register_forward_hook(forward_hook)
@@ -86,39 +82,6 @@ transform = transforms.Compose([
         std=[0.229, 0.224, 0.225]
     )
 ])
-
-
-def detect_damage_type(image_path):
-    
-    image = Image.open(image_path).convert("RGB")
-
-    image = transform(image).unsqueeze(0)
-
-    with torch.no_grad():
-        outputs = model(image)
-    
-    #Step 1: Convert to probabilities
-    probs = torch.softmax(outputs, dim=1)
-
-    #Step 2: Get best class + confidence
-    max_prob, predicted = torch.max(probs, 1)
-
-    confidence = float(max_prob.item())
-    result = class_names[predicted.item()] if predicted.item() < len(class_names) else "unknown"
-
-    print(f"Predicted: {result}, Confidence: {confidence:.3f}")
-
-    #Step 3: Apply threshold
-    low_conf_threshold=0.3
-    damage_threshold = 0.5   # Tune 
-
-    if confidence < low_conf_threshold:
-        return {"label": "no_damage", "confidence": confidence}
-    elif confidence<damage_threshold:
-        return {"label":result,"confidence":confidence} #for border line 
-    else:
-        return {"label":result,"confidence":confidence}
-
 
 #making changes to fix git prob
 def generate_heatmap(image_path):
