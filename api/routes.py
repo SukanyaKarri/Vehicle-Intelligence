@@ -8,19 +8,19 @@ from models.binary_model import detect_clean_or_damage
 from models.yolo_damage_model import detect_damage_yolo
 from models.severity_model import predict_severity
 from models.damage_model_type import analyze_damage_depth
-from services.fusion_service import create_service_request
+from services.metadata import get_metadata
 
 from utils.llm_explainer import generate_explanation
 from utils.cost_estimator import estimate_repair_cost
 from utils.part_mapper import map_damage_to_parts
 from utils.insurance_advisor import insurance_advice
 from utils.report_generator import generate_damage_report
+from utils.clear_outputs import clear_old_outputs
 
 router = APIRouter()
 
 UPLOAD_DIR = "temp_uploads"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
-
 
 @router.post("/analyze_vehicle")
 def analyze_vehicle(text: str = Form(...),vehicle_type: str = Form(None), image: UploadFile = File(...)):
@@ -29,25 +29,47 @@ def analyze_vehicle(text: str = Form(...),vehicle_type: str = Form(None), image:
     try:
         print("\n--- API HIT ---")
 
-        # ===== 1. Binary classifier =====
-        image.file.seek(0)
-        status = detect_clean_or_damage(image)
-
-        if status == "clean":
-            return {
-                "result": "No damage detected",
-                "status": "clean"
-            }
-
-        # ===== 2. Save image =====
+        # =====  Save image =====
         image.file.seek(0)
         file_id = str(uuid.uuid4())
         file_path = os.path.join(UPLOAD_DIR, file_id + ".jpg")
 
         with open(file_path, "wb") as buffer:
             shutil.copyfileobj(image.file, buffer)
+        
+        # ===== 2. BINARY CLASSIFIER =====
+        status = detect_clean_or_damage(file_path)
+
+        # ===== 3. HANDLE CLEAN CASE =====
+        if status == "clean":
+
+            if vehicle_type:
+                final_vehicle = vehicle_type
+                vehicle_conf = 1.0
+            else:
+                final_vehicle, vehicle_conf = detect_vehicle(file_path)
+
+            report = {
+                "estimated_cost": 0,
+                "overall_severity": "none",
+                "damage_summary": []
+            }
+
+            metadata = get_metadata(final_vehicle, report)
+
+            return {
+                "vehicle": {
+                    "confidence": vehicle_conf,
+                    "type": final_vehicle
+                },
+                "status": "clean",
+                "message": "No damage detected",
+                "metadata": metadata
+            }
+        #vehicle_detection
 
         vehicle_type_input=vehicle_type.strip() if vehicle_type else None 
+        
         if vehicle_type_input: 
             final_vehicle=vehicle_type_input
             vehicle_conf=1.0                    #user_provided 
@@ -60,10 +82,28 @@ def analyze_vehicle(text: str = Form(...),vehicle_type: str = Form(None), image:
         detections = detect_damage_yolo(file_path)
 
         if not detections:
-            return {"result": "No damage detected"}
-        
+            report = {
+                "estimated_cost": 0,
+                "overall_severity": "none",
+                "damage_summary": []
+            }
+
+            metadata = get_metadata(final_vehicle, report)
+
+            return {
+                "vehicle": {
+                    "confidence": vehicle_conf,
+                    "type": final_vehicle
+                },
+                "status": "no_damage_detected",
+                "metadata": metadata
+            }
+                
 
         results = []
+
+        os.makedirs("outputs", exist_ok=True)
+        clear_old_outputs()
 
         # ===== 4. PROCESS EACH DAMAGE =====
         for det in detections:
@@ -74,13 +114,31 @@ def analyze_vehicle(text: str = Form(...),vehicle_type: str = Form(None), image:
             # ===== CNN SEVERITY =====
             severity_label, severity_conf = predict_severity(crop)
 
+
             # ===== DEPTH + GRADCAM =====
             depth_info = analyze_damage_depth(file_path, bbox=det["bbox"])
 
+            overlay = depth_info.get("overlay")
+            mask = depth_info.get("mask")
+
+            overlay_path = f"outputs/overlay_{uuid.uuid4().hex}.jpg"
+            mask_path = f"outputs/mask_{uuid.uuid4().hex}.jpg"
+
+            # ---- KEEP ONLY 1 FILE (OVERWRITE) ----
+            if overlay is not None:
+                overlay_path = "outputs/overlay.jpg"
+                cv2.imwrite(overlay_path, overlay)
+
+            if mask is not None:
+                mask_path = "outputs/mask.jpg"
+                cv2.imwrite(mask_path, mask)
+
             depth_score = depth_info.get("depth_score", 0)
             heatmap = depth_info.get("heatmap")
-            mask = depth_info.get("mask")
-            overlay = depth_info.get("overlay")
+
+            depth_score = depth_info.get("depth_score", 0)
+            heatmap = depth_info.get("heatmap")
+            
 
             # ===== FUSION (SAFE + NON-BREAKING) =====
             severity_levels = ["minor", "moderate", "severe"]
@@ -106,7 +164,9 @@ def analyze_vehicle(text: str = Form(...),vehicle_type: str = Form(None), image:
 
                 "visuals": {
                     "gradcam_available": heatmap is not None,
-                    "depth_available": depth_info.get("depth") is not None
+                    "depth_available": depth_info.get("depth") is not None,
+                    "overlay_path": overlay_path,
+                    "mask_path": mask_path
                 }
             })
 
@@ -132,17 +192,17 @@ def analyze_vehicle(text: str = Form(...),vehicle_type: str = Form(None), image:
             accident_flag = True
         
         if accident_flag and damage_count>=2:
-            cost *= 2
-            cost = int(cost)
-             
+            cost = int(cost *2)
+        
         
         if accident_flag:
             prevention = "Maintain safe distance and avoid high-speed collisions"
+        elif "glass shatter" in damage_types:
+            prevention = "Avoid impacts and maintain safe driving distance"
         elif overall_severity == "moderate":
             prevention = "Drive carefully and avoid minor impacts"
         else:
             prevention = "Regular inspection helps avoid surface damage"
-
 
 
 
@@ -155,15 +215,6 @@ def analyze_vehicle(text: str = Form(...),vehicle_type: str = Form(None), image:
         else:
             recommended_intent = customer_intent
             priority = "Low"
-
-        # ===== 7. SERVICE =====
-        service_request = create_service_request(
-            final_vehicle,
-            [r["type"] for r in results],
-            customer_intent,
-            overall_severity,
-            priority
-        )
 
         
         report = generate_damage_report(final_vehicle,           #need to get this from vehicle type function
@@ -180,7 +231,9 @@ def analyze_vehicle(text: str = Form(...),vehicle_type: str = Form(None), image:
             accident_flag
         )
 
-        # ===== 8. POST-PROCESS SUMMARY (SAFE) =====
+        metadata = get_metadata(final_vehicle, report)
+
+       # ===== 8. POST-PROCESS SUMMARY (SAFE) =====
         
         base_summary = set(report["damage_summary"])
 
@@ -195,6 +248,7 @@ def analyze_vehicle(text: str = Form(...),vehicle_type: str = Form(None), image:
         report["accident_flag"] = accident_flag
         report["prevention_hint"] = prevention
 
+        
 
         explanation = generate_explanation(report)
 
@@ -237,10 +291,9 @@ def analyze_vehicle(text: str = Form(...),vehicle_type: str = Form(None), image:
                 "priority": priority
         },
             "report": report, 
-            
             "explanation": explanation,  
-            "metadata": service_request["metadata"]
-    }
+            "metadata": metadata
+        }
 
     except Exception as e:
         print("\n ERROR:", str(e))

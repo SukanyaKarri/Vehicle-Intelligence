@@ -23,16 +23,19 @@ transform = transforms.Compose([
     )
 ])
 
-def detect_clean_or_damage(image):
-    image.file.seek(0)  # IMPORTANT
-    image_bytes = image.file.read()
+from PIL import Image
 
-    image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-    image = transform(image).unsqueeze(0)
+def detect_clean_or_damage(image_path):
+
+    # ALWAYS expect file path
+    img = Image.open(image_path)
+
+    img = img.convert("RGB")
+    img = transform(img)
+    img = img.unsqueeze(0)
 
     with torch.no_grad():
-        outputs = model(image)
+        output = model(img)
+        pred = torch.argmax(output).item()
 
-    _, predicted = torch.max(outputs, 1)
-
-    return class_names[predicted.item()]
+    return "clean" if pred == 0 else "damaged"

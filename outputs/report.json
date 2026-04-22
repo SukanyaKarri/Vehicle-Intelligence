@@ -1,10 +1,10 @@
 {
-    "vehicle": "string",
+    "vehicle": "Car",
     "damage_summary": [
-        "lamp broken",
         "dent",
-        "collision damage",
-        "body deformation"
+        "lamp broken",
+        "body deformation",
+        "collision damage"
     ],
     "damage_count": 3,
     "overall_severity": "severe",
@@ -13,8 +13,8 @@
     "priority": "High",
     "estimated_cost": 49000,
     "affected_parts": [
-        "body panel",
-        "headlight"
+        "headlight",
+        "body panel"
     ],
     "recommended_action": "Immediate repair required",
     "insurance_advice": "File insurance claim recommended",
