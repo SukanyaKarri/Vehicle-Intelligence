@@ -1,4 +1,5 @@
-def generate_damage_report(vehicle, damages, overall_severity, intent, cost,parts,insurance,priority):
+def generate_damage_report(vehicle, damages, overall_severity, intent, 
+                           cost,parts,insurance,priority,damage_count,damage_types,avg_severity_conf,accident_flag):
     """
     vehicle: str
     damages: list of detections
@@ -10,46 +11,43 @@ def generate_damage_report(vehicle, damages, overall_severity, intent, cost,part
     insurance : str
     """
 
-    # ---- Damage summary ----
-    damage_lines = []
-    for d in damages:
-        line = f"{d['type'].title()} ({d['severity']})"
-        damage_lines.append(line)
-
-    damage_summary = ", ".join(damage_lines)
 
     # ---- Cause (simple reasoning) ----
-    if any(d["type"] in ["dent", "crack","lamp broken"] for d in damages):
-        cause = "Likely impact or collision"
-    elif any(d["type"] in ["scratch"] for d in damages):
-        cause = "Surface-level friction or minor contact"
-    elif any(d["type"] in ["tire flat"] for d in damages):
-        cause = "Pressure loss or puncture"
-    else:
-        cause = "General wear or external damage"
+    
+    if accident_flag:
+        cause = "High-impact collision"
 
-    # ---- Recommendation ----
-    if overall_severity == "severe":
-        recommendation = "Immediate repair required"
-    elif overall_severity == "moderate":
-        recommendation = "Repair recommended soon"
+    elif "scratch" in damage_types:
+        cause = "Surface friction or minor contact"
+
+    elif "tire flat" in damage_types:
+        cause = "Puncture or pressure loss"
+
+    elif any(x in damage_types for x in ["dent", "crack", "lamp broken","glass shatter"]):
+        cause = "Impact or external collision"
+
     else:
-        recommendation = "Monitor or minor repair"
+        cause = "External damage"
+
+
 
     # ---- Build report ----
     report = {
         "vehicle": vehicle,
-        "damage_summary": [d["type"] for d in damages],
-        "overall_severity": overall_severity,
+        "damage_summary": damage_types,
+        "damage_count":damage_count,
+        "overall_severity":overall_severity,
+        "severity_confidence": avg_severity_conf, 
         "intent": intent,
         "priority": priority,
 
         # NEW ADDITIONS
         "estimated_cost": cost,
         "affected_parts": parts,
+        "recommended_action": "Immediate repair required",
         "insurance_advice": insurance,
+        "cause":cause
 
-        "recommended_action": "Immediate repair required"
         if overall_severity == "severe"
         else "Schedule inspection"
     }

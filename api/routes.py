@@ -1,5 +1,5 @@
 from fastapi import APIRouter, UploadFile, File, Form
-import os, uuid, shutil
+import os, uuid, shutil,json
 import cv2
 
 from models.vehicle_model import detect_vehicle
@@ -61,6 +61,7 @@ def analyze_vehicle(text: str = Form(...),vehicle_type: str = Form(None), image:
 
         if not detections:
             return {"result": "No damage detected"}
+        
 
         results = []
 
@@ -109,6 +110,12 @@ def analyze_vehicle(text: str = Form(...),vehicle_type: str = Form(None), image:
                 }
             })
 
+        #new addition:
+        damage_count = len(results)
+        damage_types = [r["type"] for r in results]
+        severity_confidences = [r.get("severity_confidence", 0) for r in results]
+        avg_severity_conf = round(sum(severity_confidences) / max(len(severity_confidences), 1), 3)
+        
         # ===== 5. OVERALL SEVERITY =====
         severity_order = ["minor", "moderate", "severe"]
 
@@ -118,6 +125,26 @@ def analyze_vehicle(text: str = Form(...),vehicle_type: str = Form(None), image:
         cost = estimate_repair_cost(results, overall_severity)
         parts = map_damage_to_parts(results)
         insurance = insurance_advice(overall_severity, cost)
+        
+        accident_flag = False
+
+        if damage_count >= 2 and overall_severity == "severe":
+            accident_flag = True
+        
+        if accident_flag and damage_count>=2:
+            cost *= 2
+            cost = int(cost)
+             
+        
+        if accident_flag:
+            prevention = "Maintain safe distance and avoid high-speed collisions"
+        elif overall_severity == "moderate":
+            prevention = "Drive carefully and avoid minor impacts"
+        else:
+            prevention = "Regular inspection helps avoid surface damage"
+
+
+
 
         # ===== 6. INTENT =====
         customer_intent = detect_intent(text)
@@ -146,10 +173,49 @@ def analyze_vehicle(text: str = Form(...),vehicle_type: str = Form(None), image:
             cost,
             parts,
             insurance,
-            priority
+            priority,
+            damage_count,
+            damage_types,
+            avg_severity_conf,
+            accident_flag
         )
+
+        # ===== 8. POST-PROCESS SUMMARY (SAFE) =====
         
+        base_summary = set(report["damage_summary"])
+
+        if accident_flag:
+            base_summary.add("collision damage")
+
+            if "dent" in base_summary:
+                base_summary.add("body deformation")
+
+        report["damage_summary"] = list(base_summary)
+        report["damage_count"] = damage_count
+        report["accident_flag"] = accident_flag
+        report["prevention_hint"] = prevention
+
+
         explanation = generate_explanation(report)
+
+        os.makedirs("outputs", exist_ok=True)
+
+        with open("outputs/report.json", "w") as f:
+            json.dump(report, f, indent=4)
+
+        cv2.imwrite("outputs/original.jpg", image_cv)
+        
+        bbox_img = image_cv.copy()
+
+        for det in results:
+            x1, y1, x2, y2 = det["bbox"]
+            label = det["type"]
+
+            cv2.rectangle(bbox_img, (x1, y1), (x2, y2), (0, 255, 0), 2)
+            cv2.putText(bbox_img, label, (x1, y1-10),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0,255,0), 2)
+
+        cv2.imwrite("outputs/detections.jpg", bbox_img)
 
             # ===== FINAL RESPONSE =====
         return {
@@ -171,9 +237,7 @@ def analyze_vehicle(text: str = Form(...),vehicle_type: str = Form(None), image:
                 "priority": priority
         },
             "report": report, 
-            "cost_estimation": cost,
-            "affected_parts": parts,
-            "insurance_advice": insurance,
+            
             "explanation": explanation,  
             "metadata": service_request["metadata"]
     }
