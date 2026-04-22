@@ -1,10 +1,13 @@
-def generate_damage_report(vehicle, damages, overall_severity, intent, priority):
+def generate_damage_report(vehicle, damages, overall_severity, intent, cost,parts,insurance,priority):
     """
     vehicle: str
     damages: list of detections
     overall_severity: str
     intent: str
     priority: str
+    cost:int/float
+    parts: str
+    insurance : str
     """
 
     # ---- Damage summary ----
@@ -36,12 +39,19 @@ def generate_damage_report(vehicle, damages, overall_severity, intent, priority)
     # ---- Build report ----
     report = {
         "vehicle": vehicle,
-        "damage_summary": damage_summary,
+        "damage_summary": [d["type"] for d in damages],
         "overall_severity": overall_severity,
-        "possible_cause": cause,
-        "recommended_action": recommendation,
+        "intent": intent,
         "priority": priority,
-        "user_intent": intent
+
+        # NEW ADDITIONS
+        "estimated_cost": cost,
+        "affected_parts": parts,
+        "insurance_advice": insurance,
+
+        "recommended_action": "Immediate repair required"
+        if overall_severity == "severe"
+        else "Schedule inspection"
     }
 
-    return report
+    return report 

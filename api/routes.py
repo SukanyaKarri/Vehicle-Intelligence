@@ -1,15 +1,19 @@
 from fastapi import APIRouter, UploadFile, File, Form
 import os, uuid, shutil
+import cv2
 
 from models.vehicle_model import detect_vehicle
-from models.damage_model_type import  analyze_damage_depth
 from models.intent_model import detect_intent
-from services.fusion_service import create_service_request
 from models.binary_model import detect_clean_or_damage
 from models.yolo_damage_model import detect_damage_yolo
-import cv2
 from models.severity_model import predict_severity
 from models.damage_model_type import analyze_damage_depth
+from services.fusion_service import create_service_request
+
+from utils.llm_explainer import generate_explanation
+from utils.cost_estimator import estimate_repair_cost
+from utils.part_mapper import map_damage_to_parts
+from utils.insurance_advisor import insurance_advice
 from utils.report_generator import generate_damage_report
 
 router = APIRouter()
@@ -111,6 +115,10 @@ def analyze_vehicle(text: str = Form(...),vehicle_type: str = Form(None), image:
         overall = max(results, key=lambda x: severity_order.index(x["severity"]))
         overall_severity = overall["severity"]
 
+        cost = estimate_repair_cost(results, overall_severity)
+        parts = map_damage_to_parts(results)
+        insurance = insurance_advice(overall_severity, cost)
+
         # ===== 6. INTENT =====
         customer_intent = detect_intent(text)
 
@@ -131,12 +139,17 @@ def analyze_vehicle(text: str = Form(...),vehicle_type: str = Form(None), image:
         )
 
         
-        report = generate_damage_report(final_vehicle,                       #need to get this from vehicle type function
+        report = generate_damage_report(final_vehicle,           #need to get this from vehicle type function
             results,
             overall_severity,
             customer_intent,
+            cost,
+            parts,
+            insurance,
             priority
         )
+        
+        explanation = generate_explanation(report)
 
             # ===== FINAL RESPONSE =====
         return {
@@ -157,7 +170,11 @@ def analyze_vehicle(text: str = Form(...),vehicle_type: str = Form(None), image:
                 "recommended_action": "Repair required" if overall_severity != "minor" else "Monitor",
                 "priority": priority
         },
-            "report": report,   
+            "report": report, 
+            "cost_estimation": cost,
+            "affected_parts": parts,
+            "insurance_advice": insurance,
+            "explanation": explanation,  
             "metadata": service_request["metadata"]
     }
 
