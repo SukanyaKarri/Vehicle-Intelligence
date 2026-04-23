@@ -13,9 +13,9 @@ MODEL_PATH = os.path.join(
     "best.pt"
 )
 
-model = YOLO(r"E:\E drive\Python Practice\Udemy_DA_python\AI-ML-Intersnship-Vehicle Damage Detection Project\runs\detect\train-2\weights\best.pt")
+model = YOLO(MODEL_PATH)
 
-def detect_damage_yolo(image_path, conf=0.35):
+def detect_damage_yolo(image_path, conf=0.20):
     results = model(image_path, conf=conf, verbose=False)[0]
 
     detections = []

@@ -360,3 +360,20 @@ def analyze_damage_depth(image_path, bbox=None):
         "overlay":         overlay,
         "region_reliable": region_reliable,
     }   
+
+def predict_damage_type(image_input):
+
+    if isinstance(image_input, str):
+        image = Image.open(image_input).convert("RGB")
+    else:
+        image = Image.fromarray(image_input[..., ::-1])
+
+    input_tensor = transform(image).unsqueeze(0)
+
+    with torch.no_grad():
+        outputs = model(input_tensor)
+        probs = torch.softmax(outputs, dim=1)
+        conf, pred = torch.max(probs, 1)
+
+    return class_names[pred.item()], float(conf.item())
+    

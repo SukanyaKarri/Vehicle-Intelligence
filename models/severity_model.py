@@ -33,7 +33,7 @@ def predict_severity(crop):
     if crop is None or crop.size == 0:
         return "unknown", 0.0
 
-    image = Image.fromarray(crop)
+    image = Image.fromarray(crop[..., ::-1])
     image = transform(image).unsqueeze(0).to(device)
 
     with torch.no_grad():

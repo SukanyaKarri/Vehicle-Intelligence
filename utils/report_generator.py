@@ -1,15 +1,7 @@
-def generate_damage_report(vehicle, damages, overall_severity, intent, 
-                           cost,parts,insurance,priority,damage_count,damage_types,avg_severity_conf,accident_flag):
-    """
-    vehicle: str
-    damages: list of detections
-    overall_severity: str
-    intent: str
-    priority: str
-    cost:int/float
-    parts: str
-    insurance : str
-    """
+def generate_damage_report(vehicle, overall_severity, intent, 
+                           cost,parts,insurance,priority,damage_count,
+                           damage_types,avg_severity_conf,accident_flag):
+   
 
 
     # ---- Cause (simple reasoning) ----

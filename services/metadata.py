@@ -13,34 +13,56 @@ def classify_vehicle_type(name):
         return "Sedan/Hatchback"
     else:
         return "Car"
-
+    
 
 def get_metadata(final_vehicle, report):
 
-    filtered = df.copy()
+    # ---- VEHICLE TYPE SAFE ----
+    if isinstance(final_vehicle, dict):
+        vehicle_type = final_vehicle.get("type", "Car")
+    else:
+        vehicle_type = final_vehicle or "Car"
 
-    # ---- COST BASED FILTER ----
+    vehicle_type = str(vehicle_type).lower()
+
     cost = report.get("estimated_cost", 0)
 
-    if cost > 20000:
-        filtered = filtered[filtered["selling_price"] > 100000]
+    filtered = df.copy()
+
+    # ---- VEHICLE CLASSIFICATION ----
+    filtered["vehicle_class"] = filtered["name"].apply(classify_vehicle_type)
+
+    # ---- VEHICLE FILTER (SAFE) ----
+    vehicle_filtered = filtered[
+        filtered["vehicle_class"].str.lower().str.contains(vehicle_type)
+    ]
+
+    if len(vehicle_filtered) > 0:
+        filtered = vehicle_filtered
+
+    # ---- COST-AWARE FILTER ----
+    if cost > 30000:
+        cost_filtered = filtered[filtered["selling_price"] > 300000]
+    elif cost > 10000:
+        cost_filtered = filtered[
+            (filtered["selling_price"] > 100000) &
+            (filtered["selling_price"] <= 300000)
+        ]
     else:
-        filtered = filtered[filtered["selling_price"] <= 100000]
+        cost_filtered = filtered[filtered["selling_price"] <= 100000]
 
-    # fallback
-    if len(filtered) == 0:
-        filtered = df
+    if len(cost_filtered) > 0:
+        filtered = cost_filtered
 
-    avg_price = filtered["selling_price"].median()
-    avg_year = int(filtered["year"].median())
+    # ---- YEAR RELEVANCE ----
+    if cost > 20000:
+        year_filtered = filtered[filtered["year"] > 2015]
+        if len(year_filtered) > 0:
+            filtered = year_filtered
 
-    fuel = filtered["fuel"].mode()[0] if not filtered["fuel"].mode().empty else "Petrol"
-    owner = filtered["owner"].mode()[0] if not filtered["owner"].mode().empty else "First Owner"
-
-
+    # ---- FINAL OUTPUT (AGGREGATED, NOT RANDOM) ----
     return {
-    "fuel": fuel,
-    "year": avg_year,
-    "selling_price": float(avg_price),
-    "owner": owner
-}
+        "fuel": filtered["fuel"].mode()[0],
+        "year": int(filtered["year"].median()),
+        "selling_price": float(filtered["selling_price"].median()),
+    }
