@@ -74,8 +74,6 @@ def analyze_vehicle(
             }
 
         # ===== 5. YOLO  =====
-        from models.damage_model_type import predict_damage_type  # if exists
-
         if not detections:
             print("⚠️ YOLO missed → using CNN fallback")
 
@@ -92,18 +90,65 @@ def analyze_vehicle(
         os.makedirs("outputs", exist_ok=True)
         clear_old_outputs()
 
+        def compute_severity_score(severity_label, severity_conf, depth_score, yolo_conf, damage_type, label_conf):
+
+            base_map = {
+                "minor": 0.3,
+                "moderate": 0.6,
+                "severe": 0.9
+            }
+            base = base_map.get(severity_label, 0.3)
+
+            depth_norm = min(depth_score / 800.0, 1.0)
+
+            type_weight = 0.5 + (severity_conf * 0.5)   
+
+            type_weight_map = {
+                "scratch": 0.3,
+                "dent": 0.5,
+                "lamp broken": 0.7,
+                "glass shatter": 0.9,
+                "tire flat": 1.0
+            }
+
+            type_weight = type_weight_map.get(damage_type, 0.5)
+
+            score = (
+                0.35 * base +
+                0.2 * severity_conf +
+                0.25 * depth_norm +
+                0.1 * yolo_conf +
+                0.1 * type_weight +
+                0.05 * label_conf
+            )
+
+            return score
+
         results = []
 
         for det in detections:
             x1, y1, x2, y2 = map(int, det["bbox"])
             
-            label, label_conf = predict_damage_type(image_cv[y1:y2, x1:x2])
-            det["label"] = label
+            crop = image_cv[y1:y2, x1:x2]
+
+            if crop is None or crop.size == 0:
+                crop = image_cv  # fallback full image
+
+            label, label_conf = predict_damage_type(crop)
+            
+            det["yolo_label"] = det["label"]
+            if label_conf < 0.6:
+                det["label"] = det.get("yolo_label", label)  # fallback
+            else:
+                det["label"] = label
+            
             det["label_confidence"] = round(label_conf, 3)
+            print(f"[LABEL CONF] {det['label']} → {label_conf:.3f}")
+
             
             crop = image_cv[y1:y2, x1:x2]
 
-            # ── CNN severity ──────────────────────────────────────
+            # ── CNN severity ──────
             severity_label, severity_conf = predict_severity(crop)
 
             # ── Depth + GradCAM ───────────────────────────────────
@@ -113,7 +158,7 @@ def analyze_vehicle(
             depth_score = depth_info.get("depth_score", 0)
             heatmap     = depth_info.get("heatmap")
 
-            # ── Save visuals ──────────────────────────────────────
+            # ── Save visuals ─────
             overlay_path = "outputs/overlay.jpg"
             mask_path    = "outputs/mask.jpg"
 
@@ -123,15 +168,23 @@ def analyze_vehicle(
                 cv2.imwrite(mask_path, mask)
 
             # ── Depth fusion (boost severity if high depth score) ─
-            severity_levels = ["minor", "moderate", "severe"]
-            level_index     = severity_levels.index(severity_label)
+            score = compute_severity_score(
+                severity_label,
+                severity_conf,
+                depth_score,
+                det["confidence"],
+                det["label"],
+                det["label_confidence"]   # 👈 add this
+            )
 
-            if depth_score > 600 and level_index < 2:
-                level_index += 1
-            elif depth_score > 400 and level_index < 2:
-                level_index += 1
+            if score < 0.4:
+                final_severity = "minor"
+            elif score < 0.65:
+                final_severity = "moderate"
+            else:
+                final_severity = "severe"
 
-            final_severity = severity_levels[level_index]
+            print(f"[FUSION] {det['label']} → score={score:.3f}")
 
             results.append({
                 "type":                det["label"],
