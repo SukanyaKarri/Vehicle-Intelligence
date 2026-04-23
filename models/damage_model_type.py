@@ -109,6 +109,11 @@ def generate_heatmap(image_path):
     for i, p in enumerate(probs[0]):
         print(class_names[i], ":", float(p.detach()))
 
+    #SAFETY CHECK — ADD THIS BEFORE USING gradients/features  --recent addition
+    if len(gradients) == 0 or len(features) == 0:
+        print("⚠️ GradCAM failed — no gradients/features")
+        return None, None
+
 
     grads = gradients[0].detach().numpy()[0]
     fmap = features[0].detach().numpy()[0]
@@ -177,6 +182,10 @@ def guided_gradcam(image_path):
 
     # Grad-CAM heatmap
     cam, _ = generate_heatmap(image_path)
+    if cam is None:
+        print("⚠️ Guided GradCAM skipped — no CAM")  #new saftey -check
+        return None
+    
     cam = cv2.resize(cam, (224,224))
     if np.max(cam) != 0:
         cam = cam / np.max(cam)
@@ -194,7 +203,7 @@ def guided_gradcam(image_path):
     # normalize
     guided_cam = guided_cam - guided_cam.min()
     if guided_cam.max() != 0:
-        guided_cam = guided_cam / guided_cam.max()
+        guided_cam = guided_cam / (guided_cam.max() + 1e-8) #new-addition
     
     guided_cam = np.uint8(255 * guided_cam)
     guided_cam = cv2.cvtColor(guided_cam, cv2.COLOR_RGB2BGR)

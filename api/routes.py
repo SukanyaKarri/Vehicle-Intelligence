@@ -1,6 +1,9 @@
 from fastapi import APIRouter, UploadFile, File, Form
-import os, uuid, shutil, json
+import os, uuid, json
 import cv2
+from PIL import Image
+import io
+
 
 from models.vehicle_model      import detect_vehicle
 from models.intent_model       import detect_intent
@@ -38,8 +41,15 @@ def analyze_vehicle(
         image.file.seek(0)
         file_id   = str(uuid.uuid4())
         file_path = os.path.join(UPLOAD_DIR, file_id + ".jpg")
-        with open(file_path, "wb") as buffer:
-            shutil.copyfileobj(image.file, buffer)
+
+
+        image_bytes = image.file.read()
+
+        img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+
+        img.save(file_path, format="JPEG")
+
+
 
         # ===== 2. BINARY + YOLO (run both always) =====
         status     = detect_clean_or_damage(file_path)
@@ -146,8 +156,6 @@ def analyze_vehicle(
             print(f"[LABEL CONF] {det['label']} → {label_conf:.3f}")
 
             
-            crop = image_cv[y1:y2, x1:x2]
-
             # ── CNN severity ──────
             severity_label, severity_conf = predict_severity(crop)
 
