@@ -1,7 +1,6 @@
 import os
 import json
-import cv2 #cv2 gives load on cpu so using colab for testing
-
+import cv2 
 # 🔹 PATHS (update if needed)
 images_path = r"E:\E drive\Python Practice\Udemy_DA_python\AI-ML-Intersnship-Vehicle Damage Detection Project\data\CarDD_release_Dataset\CarDD_release\CarDD_COCO\train2017"
 annotation_path = r"E:\E drive\Python Practice\Udemy_DA_python\AI-ML-Intersnship-Vehicle Damage Detection Project\data\CarDD_release_Dataset\CarDD_release\CarDD_COCO\annotations\instances_train2017.json"

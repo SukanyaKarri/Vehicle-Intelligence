@@ -25,6 +25,24 @@ router = APIRouter()
 UPLOAD_DIR = "temp_uploads"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
+def compute_severity_score(severity_label, severity_conf, depth_score, yolo_conf, damage_type, label_conf):
+    base_map = {"minor": 0.3, "moderate": 0.6, "severe": 0.9}
+    base = base_map.get(severity_label, 0.3)
+    depth_norm = min(depth_score / 800.0, 1.0)
+    type_weight_map = {
+        "scratch": 0.3, "dent": 0.5,
+        "lamp broken": 0.7, "glass shatter": 0.9, "tire flat": 1.0
+    }
+    type_weight = type_weight_map.get(damage_type, 0.5)
+    score = (
+        0.35 * base +
+        0.2  * severity_conf +
+        0.25 * depth_norm +
+        0.1  * yolo_conf +
+        0.1  * type_weight +
+        0.05 * label_conf
+    )
+    return score
 
 @router.post("/analyze_vehicle")
 def analyze_vehicle(
@@ -99,40 +117,6 @@ def analyze_vehicle(
         # ===== 6. PROCESS EACH DETECTION =====
         os.makedirs("outputs", exist_ok=True)
         clear_old_outputs()
-
-        def compute_severity_score(severity_label, severity_conf, depth_score, yolo_conf, damage_type, label_conf):
-
-            base_map = {
-                "minor": 0.3,
-                "moderate": 0.6,
-                "severe": 0.9
-            }
-            base = base_map.get(severity_label, 0.3)
-
-            depth_norm = min(depth_score / 800.0, 1.0)
-
-            type_weight = 0.5 + (severity_conf * 0.5)   
-
-            type_weight_map = {
-                "scratch": 0.3,
-                "dent": 0.5,
-                "lamp broken": 0.7,
-                "glass shatter": 0.9,
-                "tire flat": 1.0
-            }
-
-            type_weight = type_weight_map.get(damage_type, 0.5)
-
-            score = (
-                0.35 * base +
-                0.2 * severity_conf +
-                0.25 * depth_norm +
-                0.1 * yolo_conf +
-                0.1 * type_weight +
-                0.05 * label_conf
-            )
-
-            return score
 
         results = []
 

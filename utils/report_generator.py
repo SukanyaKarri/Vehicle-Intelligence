@@ -36,12 +36,11 @@ def generate_damage_report(vehicle, overall_severity, intent,
         # NEW ADDITIONS
         "estimated_cost": cost,
         "affected_parts": parts,
-        "recommended_action": "Immediate repair required",
+        "recommended_action": ("Immediate repair required"
+        if overall_severity == "severe"
+        else "Schedule inspection"),
         "insurance_advice": insurance,
         "cause":cause
-
-        if overall_severity == "severe"
-        else "Schedule inspection"
     }
 
     return report 
