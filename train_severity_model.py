@@ -4,6 +4,7 @@ import torch.nn as nn
 import torch.optim as optim
 from torchvision import datasets, transforms, models
 from torch.utils.data import DataLoader
+from torchvision.models import ResNet18_Weights
 
 # ===== PATHS =====
 DATA_DIR = "severity_data"
@@ -35,17 +36,17 @@ class_names = train_dataset.classes
 print("Classes:", class_names)
 
 # ===== MODEL =====
-model = models.resnet18(weights=None)
+model = models.resnet18(weights=ResNet18_Weights.IMAGENET1K_V1)
 model.fc = nn.Linear(model.fc.in_features, 3)
 model = model.to(device)
 
 # ===== LOSS + OPTIMIZER =====
 criterion = nn.CrossEntropyLoss()
-optimizer = optim.Adam(model.parameters(), lr=0.0003)
+optimizer = optim.Adam(model.parameters(), lr=0.0001)
 
 # ===== TRAIN LOOP =====
-EPOCHS = 10
-
+EPOCHS = 12
+best_acc = 0
 for epoch in range(EPOCHS):
     model.train()
     total_loss = 0
@@ -82,10 +83,15 @@ for epoch in range(EPOCHS):
 
     print(f"Epoch [{epoch+1}/{EPOCHS}] Loss: {total_loss:.4f} | Val Acc: {acc:.2f}%")
 
-# ===== SAVE MODEL =====
-torch.save({
-    "model_state": model.state_dict(),
-    "classes": class_names
-}, MODEL_SAVE_PATH)
+    # 
+    if acc > best_acc:
+        best_acc = acc
+        torch.save({
+            "model_state": model.state_dict(),
+            "classes": class_names
+        }, MODEL_SAVE_PATH)
+        print(f"  ✓ Best model saved — {acc:.2f}%")
 
-print("Model saved at:", MODEL_SAVE_PATH)
+print("Best accuracy:", best_acc)
+
+

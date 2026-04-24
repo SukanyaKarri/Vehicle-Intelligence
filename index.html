@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DamageIQ — Vehicle Damage Analysis</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+.analysis-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.card-full {
+  grid-column: span 2;
+}
+
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #111118;
+    --surface2: #1a1a24;
+    --border: #2a2a3a;
+    --accent: #e8ff4a;
+    --accent2: #4affb4;
+    --accent3: #ff6b4a;
+    --text: #f0f0f8;
+    --muted: #6b6b88;
+    --minor: #4affb4;
+    --moderate: #ffb84a;
+    --severe: #ff4a4a;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  
+  
+
+.det-header {
+  display: flex;
+  justify-content: space-between;
+  font-weight: bold;
+}
+
+.det-type {
+  color: #fff;
+}
+
+.det-severity {
+  text-transform: uppercase;
+  font-size: 12px;
+}
+
+.det-severity.severe { color: red; }
+.det-severity.moderate { color: orange; }
+.det-severity.minor { color: yellow; }
+
+.det-metrics {
+  margin-top: 6px;
+  font-size: 12px;
+  display: flex;
+  gap: 10px;
+  color: #aaa;
+}
+
+
+.tabs {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.tabs button {
+  padding: 6px 12px;
+  border: 1px solid #333;
+  background: #111;
+  color: #ccc;
+  cursor: pointer;
+}
+
+.tabs button:hover {
+  border-color: #0f0;
+  color: #0f0;
+}
+
+  /* GRID BACKGROUND */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(232,255,74,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(232,255,74,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wrap { position: relative; z-index: 1; max-width: 1400px; margin: 0 auto; padding: 0 24px; }
+
+  /* HEADER */
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 20px 0;
+  }
+
+  header .wrap {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .logo {
+    font-family: 'Syne', sans-serif;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+  }
+
+  .logo span { color: var(--accent); }
+
+  .status-dot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--accent2);
+    box-shadow: 0 0 8px var(--accent2);
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  /* HERO */
+  .hero {
+    padding: 60px 0 40px;
+    text-align: center;
+  }
+
+  .hero h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: clamp(36px, 5vw, 64px);
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -2px;
+    margin-bottom: 16px;
+  }
+
+  .hero h1 em {
+    font-style: normal;
+    color: var(--accent);
+    position: relative;
+  }
+
+  .hero p {
+    color: var(--muted);
+    font-size: 16px;
+    max-width: 480px;
+    margin: 0 auto 40px;
+    line-height: 1.6;
+  }
+
+  /* UPLOAD ZONE */
+  .upload-zone {
+    border: 1.5px dashed var(--border);
+    border-radius: 16px;
+    padding: 48px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: var(--surface);
+    max-width: 640px;
+    margin: 0 auto 32px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .upload-zone::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at center, rgba(232,255,74,0.04) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .upload-zone:hover, .upload-zone.drag-over {
+    border-color: var(--accent);
+    background: rgba(232,255,74,0.04);
+  }
+
+  .upload-icon {
+    font-size: 40px;
+    margin-bottom: 16px;
+    display: block;
+  }
+
+  .upload-zone h3 {
+    font-family: 'Syne', sans-serif;
+    font-size: 18px;
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+
+  .upload-zone p {
+    color: var(--muted);
+    font-size: 13px;
+    font-family: 'DM Mono', monospace;
+  }
+
+  #fileInput { display: none; }
+
+  /* PREVIEW */
+  #previewWrap {
+    display: none;
+    max-width: 640px;
+    margin: 0 auto 24px;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+
+  #previewImg {
+    width: 100%;
+    max-height: 300px;
+    object-fit: cover;
+    display: block;
+  }
+
+  /* FORM ROW */
+  .form-row {
+    display: flex;
+    gap: 12px;
+    max-width: 640px;
+    margin: 0 auto 24px;
+    flex-wrap: wrap;
+  }
+
+  .form-group {
+    flex: 1;
+    min-width: 200px;
+  }
+
+  label {
+    display: block;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 8px;
+  }
+
+  input[type="text"], textarea {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 16px;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  input[type="text"]:focus, textarea:focus {
+    border-color: var(--accent);
+  }
+
+  textarea { resize: vertical; min-height: 80px; }
+
+  /* ANALYSE BUTTON */
+  .btn-analyse {
+    display: block;
+    width: 100%;
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 16px;
+    background: var(--accent);
+    color: #0a0a0f;
+    border: none;
+    border-radius: 10px;
+    font-family: 'Syne', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn-analyse:hover { background: #d4eb30; transform: translateY(-1px); }
+  .btn-analyse:active { transform: translateY(0); }
+  .btn-analyse:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+  /* LOADING */
+  #loading {
+    display: none;
+    text-align: center;
+    padding: 60px 0;
+  }
+
+  .spinner {
+    width: 48px; height: 48px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin: 0 auto 20px;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  #loading p {
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  /* RESULTS */
+  #results { display: none; padding: 48px 0; }
+
+  .results-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 32px;
+    flex-wrap: gap;
+    gap: 16px;
+  }
+
+  .results-header h2 {
+    font-family: 'Syne', sans-serif;
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -1px;
+  }
+
+  .severity-badge {
+    padding: 6px 16px;
+    border-radius: 100px;
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  .badge-minor { background: rgba(74,255,180,0.15); color: var(--minor); border: 1px solid rgba(74,255,180,0.3); }
+  .badge-moderate { background: rgba(255,184,74,0.15); color: var(--moderate); border: 1px solid rgba(255,184,74,0.3); }
+  .badge-severe { background: rgba(255,74,74,0.15); color: var(--severe); border: 1px solid rgba(255,74,74,0.3); }
+  .badge-none { background: rgba(107,107,136,0.15); color: var(--muted); border: 1px solid var(--border); }
+
+  /* MAIN GRID */
+  .results-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    margin-bottom: 20px;
+  }
+
+  @media (max-width: 900px) { .results-grid { grid-template-columns: 1fr; } }
+
+  /* CARDS */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--accent), transparent);
+  }
+
+  .card-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    color: var(--muted);
+    margin-bottom: 16px;
+  }
+
+  .card h3 {
+    font-family: 'Syne', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    margin-bottom: 16px;
+  }
+
+  /* IMAGE TABS */
+  .img-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+  }
+
+  .img-tab {
+    padding: 6px 14px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .img-tab.active, .img-tab:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(232,255,74,0.06);
+  }
+
+  .img-display {
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--surface2);
+    min-height: 200px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .img-display img {
+    width: 100%;
+    display: block;
+    border-radius: 10px;
+  }
+
+  /* DETECTION LIST */
+  .detection-item {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+
+  .detection-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+
+  .detection-label {
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 15px;
+    text-transform: capitalize;
+  }
+
+  .detection-meta {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .meta-chip {
+    padding: 3px 10px;
+    border-radius: 100px;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+
+  .meta-chip.highlight { border-color: var(--accent); color: var(--accent); }
+
+  /* PROGRESS BAR */
+  .progress-wrap { margin-top: 8px; }
+  .progress-label {
+    display: flex;
+    justify-content: space-between;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  .progress-bar {
+    height: 4px;
+    background: var(--surface);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 2px;
+    transition: width 0.8s cubic-bezier(0.4,0,0.2,1);
+  }
+
+  /* STAT GRID */
+  .stat-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .stat-item {
+    background: var(--surface2);
+    border-radius: 10px;
+    padding: 16px;
+    border: 1px solid var(--border);
+  }
+
+  .stat-value {
+    font-family: 'Syne', sans-serif;
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--accent);
+    line-height: 1;
+    margin-bottom: 4px;
+  }
+
+  .stat-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  /* PARTS LIST */
+  .parts-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .part-tag {
+    padding: 6px 14px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    color: var(--text);
+    text-transform: capitalize;
+  }
+
+  /* EXPLANATION */
+  .explanation-text {
+    font-size: 14px;
+    line-height: 1.8;
+    color: var(--muted);
+    white-space: pre-line;
+  }
+
+  .explanation-text strong {
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  /* FULL WIDTH CARD */
+  .card-full {
+    grid-column: 1 / -1;
+  }
+
+  /* METADATA ROW */
+  .meta-row {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .meta-item {
+    flex: 1;
+    min-width: 120px;
+    background: var(--surface2);
+    border-radius: 8px;
+    padding: 12px 16px;
+    border: 1px solid var(--border);
+  }
+
+  /* ACCIDENT FLAG */
+  .accident-banner {
+    background: rgba(255,74,74,0.1);
+    border: 1px solid rgba(255,74,74,0.3);
+    border-radius: 10px;
+    padding: 14px 20px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+    font-size: 14px;
+    color: var(--severe);
+  }
+
+  /* CLEAN STATE */
+  .clean-state {
+    text-align: center;
+    padding: 60px;
+  }
+
+  .clean-icon { font-size: 56px; margin-bottom: 16px; }
+
+  .clean-state h3 {
+    font-family: 'Syne', sans-serif;
+    font-size: 24px;
+    font-weight: 700;
+    margin-bottom: 8px;
+    color: var(--accent2);
+  }
+
+  /* RESET */
+  .btn-reset {
+    margin-top: 32px;
+    display: block;
+    width: fit-content;
+    margin-left: auto;
+    padding: 10px 24px;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    border-radius: 8px;
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .btn-reset:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ERROR */
+  .error-box {
+    background: rgba(255,74,74,0.08);
+    border: 1px solid rgba(255,74,74,0.2);
+    border-radius: 10px;
+    padding: 20px;
+    color: var(--severe);
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+  }
+
+  /* DIVIDER */
+  .divider {
+    height: 1px;
+    background: var(--border);
+    margin: 20px 0;
+  }
+
+  /* ANIMATIONS */
+  .fade-in {
+    animation: fadeIn 0.4s ease forwards;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="logo">Damage<span>IQ</span></div>
+    <div class="status-dot">
+      <div class="dot"></div>
+      API CONNECTED · localhost:8000
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <!-- HERO -->
+  <div class="hero" id="heroSection">
+    <h1>AI Vehicle<br><em>Damage Analysis</em></h1>
+    <p>Upload a vehicle image. Our pipeline detects damage, estimates severity, and generates a full repair report.</p>
+
+    <!-- UPLOAD -->
+    <div class="upload-zone" id="uploadZone">
+      <span class="upload-icon">⬆</span>
+      <h3>Drop image here</h3>
+      <p>JPG, PNG, WEBP · Max 10MB</p>
+      <input type="file" id="fileInput" accept="image/*">
+    </div>
+
+    <!-- PREVIEW -->
+    <div id="previewWrap">
+      <img id="previewImg" alt="Preview">
+    </div>
+
+    <!-- FORM -->
+    <div class="form-row">
+      <div class="form-group">
+        <label>Customer Message</label>
+        <textarea id="textInput" placeholder="e.g. I need to check if this is covered by insurance..."></textarea>
+      </div>
+      <div class="form-group">
+        <label>Vehicle Type (optional)</label>
+        <input type="text" id="vehicleInput" placeholder="e.g. sedan, SUV, truck">
+      </div>
+    </div>
+
+    <button class="btn-analyse" id="analyseBtn" onclick="analyse()">
+      Analyse Damage →
+    </button>
+  </div>
+
+  <!-- LOADING -->
+  <div id="loading">
+    <div class="spinner"></div>
+    <p id="loadingText">Running pipeline...</p>
+  </div>
+
+  <!-- RESULTS -->
+  <div id="results"></div>
+
+</main>
+
+<script>
+const API = 'http://127.0.0.1:8000';
+const loadingMessages = [
+  'Running binary classifier...',
+  'Running YOLO detection...',
+  'Computing depth map...',
+  'Generating GradCAM...',
+  'Calculating severity score...',
+  'Generating report...',
+];
+
+let loadingInterval;
+
+// ── Upload zone ──────────────────────────────────────
+const zone = document.getElementById('uploadZone');
+const fileInput = document.getElementById('fileInput');
+
+zone.addEventListener('click', () => fileInput.click());
+
+zone.addEventListener('dragover', e => {
+  e.preventDefault();
+  zone.classList.add('drag-over');
+});
+
+zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+
+zone.addEventListener('drop', e => {
+  e.preventDefault();
+  zone.classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file) handleFile(file);
+});
+
+fileInput.addEventListener('change', () => {
+  if (fileInput.files[0]) handleFile(fileInput.files[0]);
+});
+
+function handleFile(file) {
+  const reader = new FileReader();
+  reader.onload = e => {
+    document.getElementById('previewImg').src = e.target.result;
+    document.getElementById('previewWrap').style.display = 'block';
+    zone.style.display = 'none';
+  };
+  reader.readAsDataURL(file);
+}
+
+// ── Analyse ──────────────────────────────────────────
+async function analyse() {
+  const file = fileInput.files[0];
+  if (!file) { alert('Please select an image first.'); return; }
+
+  const text = document.getElementById('textInput').value || 'general inquiry';
+  const vehicleType = document.getElementById('vehicleInput').value;
+
+  // Show loading
+  document.getElementById('heroSection').style.display = 'none';
+  document.getElementById('loading').style.display = 'block';
+  document.getElementById('results').style.display = 'none';
+
+  // Cycle loading messages
+  let msgIdx = 0;
+  const loadingText = document.getElementById('loadingText');
+  loadingInterval = setInterval(() => {
+    loadingText.textContent = loadingMessages[msgIdx % loadingMessages.length];
+    msgIdx++;
+  }, 1800);
+
+  const formData = new FormData();
+  formData.append('image', file);
+  formData.append('text', text);
+  if (vehicleType) formData.append('vehicle_type', vehicleType);
+
+  try {
+    const res = await fetch(`${API}/analyze_vehicle`, {
+      method: 'POST',
+      body: formData
+    });
+    const data = await res.json();
+    clearInterval(loadingInterval);
+    document.getElementById('loading').style.display = 'none';
+    renderResults(data);
+  } catch(err) {
+    clearInterval(loadingInterval);
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('results').style.display = 'block';
+    document.getElementById('results').innerHTML = `
+      <div class="error-box">
+        ⚠ API Error: ${err.message}<br>
+        Make sure FastAPI is running on localhost:8000
+      </div>
+      <button class="btn-reset" onclick="reset()">← Try Again</button>
+    `;
+  }
+}
+
+// ── Render ───────────────────────────────────────────
+function renderResults(data) {
+  const el = document.getElementById('results');
+  el.style.display = 'block';
+
+  // ❗ Error handling
+  if (data.error) {
+    el.innerHTML = `
+      <div class="error-box">⚠ ${data.error}</div>
+      <button class="btn-reset" onclick="reset()">← Try Again</button>
+    `;
+    return;
+  }
+
+  // ── SAFE DATA EXTRACTION ─────────────────────────────
+  const report   = data.report || {};
+  const damage   = data.damage || {};
+  const vehicle  = (typeof data.vehicle === 'object')
+      ? data.vehicle
+      : { type: data.vehicle };
+
+  const intent   = data.intent || {};
+  const metadata = data.metadata || {};
+
+  // ✅ CORRECT SOURCES
+  const overall = damage.overall_severity
+      ? damage.overall_severity.toLowerCase()
+      : 'unknown';
+
+  const detectionList = damage.detections || [];
+  const detections    = report.damage_summary || [];
+
+  const damageCount = report.damage_count ?? detectionList.length;
+
+  const badgeClass = `badge-${overall}`;
+
+  // ── RENDER ─────────────────────────────────────────
+  el.innerHTML = `
+    <div class="analysis-grid">
+
+      <!-- LEFT: IMAGE -->
+      <div class="card card-full">
+        <div class="card-label">Visual Analysis</div>
+
+        <div class="tabs">
+          <button onclick="switchTab('detections')">Detections</button>
+          <button onclick="switchTab('gradcam')">GradCAM</button>
+          <button onclick="switchTab('mask')">Mask</button>
+          <button onclick="switchTab('original')">Original</button>
+        </div>
+
+        <img id="tabImage" src="${API}/outputs/detections.jpg?t=${Date.now()}" />
+      </div>
+
+      <!-- RIGHT: DETECTIONS -->
+      <div class="card">
+        <div class="card-label">
+          Damage Detections · ${damageCount} found
+        </div>
+
+        <div id="detectionList">
+          ${
+            detectionList.length > 0
+              ? detectionList.map(d => renderDetection(d)).join('')
+              : `<div class="empty">No detections found</div>`
+          }
+        </div>
+      </div>
+
+      <!-- REPORT -->
+      <div class="card">
+        <div class="card-label">Repair Report</div>
+
+        <div class="grid-2">
+          <div class="stat">
+            <span>₹${report.estimated_cost || 0}</span>
+            <label>Estimated Cost</label>
+          </div>
+
+          <div class="stat">
+            <span>${damageCount}</span>
+            <label>Damage Count</label>
+          </div>
+
+          <div class="stat">
+            <span>${report.priority || '-'}</span>
+            <label>Priority</label>
+          </div>
+
+          <div class="stat">
+            <span>${report.vehicle || vehicle.type || 'Vehicle'}</span>
+            <label>Vehicle</label>
+          </div>
+        </div>
+
+        <div class="section">
+          <h4>Affected Parts</h4>
+          ${(report.affected_parts || []).join(', ') || '-'}
+        </div>
+
+        <div class="section">
+          <h4>Insurance</h4>
+          ${report.insurance_advice || '-'}
+        </div>
+
+        <div class="section">
+          <h4>Recommended Action</h4>
+          ${report.recommended_action || '-'}
+        </div>
+        
+        <div class="section">
+          <h4>Cause</h4>
+          ${report.cause || '-'}
+        </div>
+
+      </div>
+
+      <!-- INTENT -->
+      <div class="card">
+        <div class="card-label">Intent & Metadata</div>
+
+        <div class="grid-2">
+          <div class="stat">
+            <span>${intent.user_intent || '-'}</span>
+            <label>User Intent</label>
+          </div>
+
+          <div class="stat">
+            <span>${intent.recommended_intent || '-'}</span>
+            <label>Recommended</label>
+          </div>
+        </div>
+
+        <div class="section">
+          <h4>Vehicle Metadata</h4>
+          Fuel: ${metadata.fuel || '-'} <br/>
+          Year: ${metadata.year || '-'} <br/>
+          Price: ${metadata.selling_price || '-'}
+        </div>
+
+        <div class="section">
+          <h4>Prevention</h4>
+          ${report.prevention_hint || '-'}
+        </div>
+      </div>
+
+      <!-- AI EXPLANATION -->
+      <div class="card card-full">
+        <div class="card-label">AI Explanation</div>
+        <div class="explanation">
+          ${formatExplanation(data.explanation || '')}
+        </div>
+      </div>
+
+    </div>
+
+    <div class="center">
+      <button class="btn-reset" onclick="reset()">← Analyze Another</button>
+    </div>
+  `;
+}
+
+function renderDetection(d) {
+  return `
+    <div class="detection-item">
+      <div class="det-header">
+        <span class="det-type">${d.type}</span>
+        <span class="det-severity ${d.severity}">${d.severity}</span>
+      </div>
+
+      <div class="det-metrics">
+        <span>Conf: ${(d.confidence * 100).toFixed(1)}%</span>
+        <span>Area: ${d.area_ratio.toFixed(2)}</span>
+        <span>Depth: ${Math.round(d.depth_score)}</span>
+      </div>
+    </div>
+  `;
+}
+
+function formatExplanation(text) {
+  return text
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/^(Damage|Severity|Safety|Action|Next Steps|Insurance|Repair Time|Prevention):/gm,
+      '<strong style="color:var(--accent);font-family:\'DM Mono\',monospace;font-size:11px;text-transform:uppercase;letter-spacing:1px">$1:</strong>');
+}
+
+function switchTab(type) {
+  const img = document.getElementById('tabImage');
+
+  const map = {
+    detections: 'detections.jpg',
+    gradcam: 'overlay.jpg',
+    mask: 'mask.jpg',
+    original: 'original.jpg'
+  };
+
+  img.src = `${API}/outputs/${map[type]}?t=${Date.now()}`;
+}
+
+function reset() {
+  document.getElementById('heroSection').style.display = 'block';
+  document.getElementById('results').style.display = 'none';
+  document.getElementById('previewWrap').style.display = 'none';
+  document.getElementById('uploadZone').style.display = 'block';
+  document.getElementById('fileInput').value = '';
+  document.getElementById('results').innerHTML = '';
+}
+</script>
+</body>
+</html>

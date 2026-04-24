@@ -78,7 +78,10 @@ def analyze_vehicle(
 
         # ===== 3. VEHICLE =====
         vehicle_type_input = vehicle_type.strip() if vehicle_type else None
-        if vehicle_type_input:
+
+        Valid = ["car", "suv", "truck", "bike"]
+        
+        if vehicle_type_input and vehicle_type_input.lower() in Valid:
             final_vehicle = vehicle_type_input
             vehicle_conf  = 1.0
         else:
@@ -166,7 +169,7 @@ def analyze_vehicle(
                 depth_score,
                 det["confidence"],
                 det["label"],
-                det["label_confidence"]   # 👈 add this
+                det["label_confidence"]   
             )
 
             if score < 0.4:
@@ -175,8 +178,22 @@ def analyze_vehicle(
                 final_severity = "moderate"
             else:
                 final_severity = "severe"
-
+            
             print(f"[FUSION] {det['label']} → score={score:.3f}")
+
+            # ── Rule-based safety override ────────────────────────
+            area   = det.get("area_ratio", 0)
+            label  = det["label"]
+
+            if label == "scratch":
+                if area < 0.10:
+                    final_severity = "minor"
+                elif area < 0.25:
+                    final_severity = "moderate"
+                # else keep whatever fusion decided
+
+            if label == "crack" and area < 0.05:
+                final_severity = "minor"
 
             results.append({
                 "type":                det["label"],

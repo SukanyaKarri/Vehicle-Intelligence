@@ -1,28 +1,20 @@
 {
-    "vehicle": "car",
+    "vehicle": "Car",
     "damage_summary": [
-        "crack",
-        "lamp broken",
-        "dent",
-        "scratch",
-        "collision damage",
-        "body deformation"
+        "scratch"
     ],
-    "damage_count": 7,
-    "overall_severity": "severe",
-    "severity_confidence": 0.649,
+    "damage_count": 1,
+    "overall_severity": "minor",
+    "severity_confidence": 0.971,
     "intent": "general",
-    "priority": "High",
-    "estimated_cost": 114000,
+    "priority": "Low",
+    "estimated_cost": 1000,
     "affected_parts": [
-        "headlight",
-        "body panel",
-        "paint surface",
-        "strcture panel"
+        "paint surface"
     ],
-    "recommended_action": "Immediate repair required",
-    "insurance_advice": "File insurance claim recommended",
-    "cause": "High-impact collision",
-    "accident_flag": true,
-    "prevention_hint": "Maintain safe distance and avoid high-speed collisions"
+    "recommended_action": "Schedule inspection",
+    "insurance_advice": "Insurance not required",
+    "cause": "Surface friction or minor contact",
+    "accident_flag": false,
+    "prevention_hint": "Regular inspection helps avoid surface damage"
 }
