@@ -20,6 +20,9 @@ from utils.insurance_advisor   import insurance_advice
 from utils.report_generator    import generate_damage_report
 from utils.clear_outputs       import clear_old_outputs
 
+from config import fusion_weights,depth_normalizer,label_conf_threshold
+from config import area_rules,type_weights_threshold,severity_thresholds
+
 router = APIRouter()
 
 UPLOAD_DIR = "temp_uploads"
@@ -28,19 +31,19 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 def compute_severity_score(severity_label, severity_conf, depth_score, yolo_conf, damage_type, label_conf):
     base_map = {"minor": 0.3, "moderate": 0.6, "severe": 0.9}
     base = base_map.get(severity_label, 0.3)
-    depth_norm = min(depth_score / 800.0, 1.0)
+    depth_norm = min(depth_score / depth_normalizer, 1.0)
     type_weight_map = {
         "scratch": 0.3, "dent": 0.5,
         "lamp broken": 0.7, "glass shatter": 0.9, "tire flat": 1.0
     }
-    type_weight = type_weight_map.get(damage_type, 0.5)
+    type_weight = type_weights_threshold.get(damage_type, 0.5)
     score = (
-        0.35 * base +
-        0.2  * severity_conf +
-        0.25 * depth_norm +
-        0.1  * yolo_conf +
-        0.1  * type_weight +
-        0.05 * label_conf
+        fusion_weights["base"] * base +
+        fusion_weights["severity_conf"]  * severity_conf +
+        fusion_weights["depth"] * depth_norm +
+        fusion_weights["yolo_conf"]  * yolo_conf +
+        fusion_weights["type_weight"]  * type_weight +
+        fusion_weights["label_conf"] * label_conf
     )
     return score
 
@@ -79,9 +82,9 @@ def analyze_vehicle(
         # ===== 3. VEHICLE =====
         vehicle_type_input = vehicle_type.strip() if vehicle_type else None
 
-        Valid = ["car", "suv", "truck", "bike"]
+        #Valid = ["car", "suv", "truck", "bike"]
         
-        if vehicle_type_input and vehicle_type_input.lower() in Valid:
+        if vehicle_type_input and vehicle_type_input.lower() :
             final_vehicle = vehicle_type_input
             vehicle_conf  = 1.0
         else:
@@ -97,6 +100,14 @@ def analyze_vehicle(
                 "damage_summary":   []
             }
             metadata = get_metadata(final_vehicle, report)
+
+            car_value = metadata.get("selling_price", 0)
+
+            if car_value > 0:
+                loss_ratio = round(cost / car_value, 2)
+                report["total_loss_risk"] = loss_ratio > 0.30
+                report["loss_ratio"] = loss_ratio
+
             return {
                 "vehicle":  {"type": final_vehicle, "confidence": vehicle_conf},
                 "status":   "clean",
@@ -106,15 +117,14 @@ def analyze_vehicle(
 
         # ===== 5. YOLO  =====
         if not detections:
-            print("⚠️ YOLO missed → using CNN fallback")
+            print(" YOLO missed → using CNN fallback")
 
-            damage_type = predict_damage_type(file_path)
+            damage_type, _ = predict_damage_type(file_path)
 
             detections = [{
                 "bbox": [0, 0, image_cv.shape[1], image_cv.shape[0]],
                 "confidence": 0.5,
-                "label": damage_type,   # 🔥 REAL prediction
-                "area_ratio": 1.0
+                "label": damage_type,   
             }]
 
         # ===== 6. PROCESS EACH DETECTION =====
@@ -134,7 +144,7 @@ def analyze_vehicle(
             label, label_conf = predict_damage_type(crop)
             
             det["yolo_label"] = det["label"]
-            if label_conf < 0.6:
+            if label_conf < label_conf_threshold:
                 det["label"] = det.get("yolo_label", label)  # fallback
             else:
                 det["label"] = label
@@ -172,9 +182,9 @@ def analyze_vehicle(
                 det["label_confidence"]   
             )
 
-            if score < 0.4:
+            if score < severity_thresholds["minor"]:
                 final_severity = "minor"
-            elif score < 0.65:
+            elif score < severity_thresholds["moderate"]:
                 final_severity = "moderate"
             else:
                 final_severity = "severe"
@@ -185,10 +195,11 @@ def analyze_vehicle(
             area   = det.get("area_ratio", 0)
             label  = det["label"]
 
-            if label == "scratch":
-                if area < 0.10:
+            if label in area_rules:
+                rules=area_rules[label]
+                if "minor" in rules and area <rules["minor"]:
                     final_severity = "minor"
-                elif area < 0.25:
+                elif "moderate" in rules and area <rules["moderate"]:
                     final_severity = "moderate"
                 # else keep whatever fusion decided
 

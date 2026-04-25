@@ -7,10 +7,15 @@ print(df.columns)
 def classify_vehicle_type(name):
     name = str(name).lower()
 
-    if any(x in name for x in ["xuv", "scorpio", "suv", "creta", "fortuner"]):
+    if any(x in name for x in ["xuv", "scorpio", "suv", "creta", 
+                                 "fortuner", "safari", "compass"]):
         return "SUV"
-    elif any(x in name for x in ["city", "verna", "swift", "i20"]):
-        return "Sedan/Hatchback"
+    elif any(x in name for x in ["city", "verna", "swift", "i20", 
+                                   "sedan", "dzire", "amaze"]):
+        return "Sedan"
+    elif any(x in name for x in ["bike", "motorcycle", "pulsar", 
+                                   "apache", "duke"]):
+        return "Motorcycle"
     else:
         return "Car"
     
@@ -26,8 +31,9 @@ def get_metadata(final_vehicle, report):
     vehicle_type = str(vehicle_type).lower()
 
     cost = report.get("estimated_cost", 0)
-
-    filtered = df.copy()
+    
+    if len(filtered)<5:
+        filtered = df.copy()
 
     # ---- VEHICLE CLASSIFICATION ----
     filtered["vehicle_class"] = filtered["name"].apply(classify_vehicle_type)
@@ -60,6 +66,7 @@ def get_metadata(final_vehicle, report):
         if len(year_filtered) > 0:
             filtered = year_filtered
 
+   
     # ---- FINAL OUTPUT (AGGREGATED, NOT RANDOM) ----
     return {
         "fuel": filtered["fuel"].mode()[0],
