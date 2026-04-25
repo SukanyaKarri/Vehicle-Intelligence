@@ -837,12 +837,11 @@ async function analyse() {
   }
 }
 
-// ── Render ───────────────────────────────────────────
 function renderResults(data) {
   const el = document.getElementById('results');
   el.style.display = 'block';
 
-  // ❗ Error handling
+  // ✅ Error handling FIRST
   if (data.error) {
     el.innerHTML = `
       <div class="error-box">⚠ ${data.error}</div>
@@ -851,7 +850,10 @@ function renderResults(data) {
     return;
   }
 
-  // ── SAFE DATA EXTRACTION ─────────────────────────────
+  // ✅ Store globally
+  window.currentData = data;
+
+  // ── SAFE DATA EXTRACTION ──
   const report   = data.report || {};
   const damage   = data.damage || {};
   const vehicle  = (typeof data.vehicle === 'object')
@@ -861,7 +863,6 @@ function renderResults(data) {
   const intent   = data.intent || {};
   const metadata = data.metadata || {};
 
-  // ✅ CORRECT SOURCES
   const overall = damage.overall_severity
       ? damage.overall_severity.toLowerCase()
       : 'unknown';
@@ -873,11 +874,10 @@ function renderResults(data) {
 
   const badgeClass = `badge-${overall}`;
 
-  // ── RENDER ─────────────────────────────────────────
+  // ── RENDER UI ──
   el.innerHTML = `
     <div class="analysis-grid">
 
-      <!-- LEFT: IMAGE -->
       <div class="card card-full">
         <div class="card-label">Visual Analysis</div>
 
@@ -888,10 +888,9 @@ function renderResults(data) {
           <button onclick="switchTab('original')">Original</button>
         </div>
 
-        <img id="tabImage" src="${API}/outputs/detections.jpg?t=${Date.now()}" />
+        <img id="tabImage" src="">
       </div>
 
-      <!-- RIGHT: DETECTIONS -->
       <div class="card">
         <div class="card-label">
           Damage Detections · ${damageCount} found
@@ -906,7 +905,6 @@ function renderResults(data) {
         </div>
       </div>
 
-      <!-- REPORT -->
       <div class="card">
         <div class="card-label">Repair Report</div>
 
@@ -946,15 +944,13 @@ function renderResults(data) {
           <h4>Recommended Action</h4>
           ${report.recommended_action || '-'}
         </div>
-        
+
         <div class="section">
           <h4>Cause</h4>
           ${report.cause || '-'}
         </div>
-
       </div>
 
-      <!-- INTENT -->
       <div class="card">
         <div class="card-label">Intent & Metadata</div>
 
@@ -983,7 +979,6 @@ function renderResults(data) {
         </div>
       </div>
 
-      <!-- AI EXPLANATION -->
       <div class="card card-full">
         <div class="card-label">AI Explanation</div>
         <div class="explanation">
@@ -997,8 +992,11 @@ function renderResults(data) {
       <button class="btn-reset" onclick="reset()">← Analyze Another</button>
     </div>
   `;
-}
 
+  // set image
+  switchTab('detections');
+}
+   
 function renderDetection(d) {
   return `
     <div class="detection-item">
@@ -1026,14 +1024,27 @@ function formatExplanation(text) {
 function switchTab(type) {
   const img = document.getElementById('tabImage');
 
+  const firstDetection = window.currentData?.damage?.detections?.[0];
+
   const map = {
-    detections: 'detections.jpg',
-    gradcam: 'overlay.jpg',
-    mask: 'mask.jpg',
-    original: 'original.jpg'
+    detections: window.currentData?.images?.detections
+      ? `${API}/${window.currentData.images.detections}`
+      : `${API}/outputs/detections.jpg`,
+
+    original: window.currentData?.images?.original
+      ? `${API}/${window.currentData.images.original}`
+      : `${API}/outputs/original.jpg`,
+
+    gradcam: firstDetection?.visuals?.overlay_path
+      ? `${API}/${firstDetection.visuals.overlay_path}`
+      : null,
+
+    mask: firstDetection?.visuals?.mask_path
+      ? `${API}/${firstDetection.visuals.mask_path}`
+      : null
   };
 
-  img.src = `${API}/outputs/${map[type]}?t=${Date.now()}`;
+  img.src = map[type] ? `${map[type]}?t=${Date.now()}` : '';
 }
 
 function reset() {

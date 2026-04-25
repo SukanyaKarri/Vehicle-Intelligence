@@ -101,13 +101,10 @@ def analyze_vehicle(
             }
             metadata = get_metadata(final_vehicle, report)
 
-            car_value = metadata.get("selling_price", 0)
-
-            if car_value > 0:
-                loss_ratio = round(cost / car_value, 2)
-                report["total_loss_risk"] = loss_ratio > 0.30
-                report["loss_ratio"] = loss_ratio
-
+            car_value = metadata["selling_price"]
+            report["total_loss_risk"] = False
+            report["loss_ratio"] = 0
+            
             return {
                 "vehicle":  {"type": final_vehicle, "confidence": vehicle_conf},
                 "status":   "clean",
@@ -129,7 +126,7 @@ def analyze_vehicle(
 
         # ===== 6. PROCESS EACH DETECTION =====
         os.makedirs("outputs", exist_ok=True)
-        clear_old_outputs()
+        #clear_old_outputs()
 
         results = []
 
@@ -164,8 +161,12 @@ def analyze_vehicle(
             heatmap     = depth_info.get("heatmap")
 
             # ── Save visuals ─────
-            overlay_path = "outputs/overlay.jpg"
-            mask_path    = "outputs/mask.jpg"
+            #overlay_path = "outputs/overlay.jpg"
+            #mask_path    = "outputs/mask.jpg"
+            idx = len(results)
+
+            overlay_path = f"outputs/{file_id}_overlay_{idx}.jpg"
+            mask_path    = f"outputs/{file_id}_mask_{idx}.jpg"
 
             if overlay is not None:
                 cv2.imwrite(overlay_path, overlay)
@@ -191,7 +192,7 @@ def analyze_vehicle(
             
             print(f"[FUSION] {det['label']} → score={score:.3f}")
 
-            # ── Rule-based safety override ────────────────────────
+            # ── Rule-based safety override ─────
             area   = det.get("area_ratio", 0)
             label  = det["label"]
 
@@ -218,8 +219,8 @@ def analyze_vehicle(
                     "gradcam_available": heatmap is not None,
                     "depth_available":   depth_info.get("depth") is not None,
                     "overlay_path":      overlay_path,
-                    "mask_path":         mask_path,
-                }
+                    "mask_path":         mask_path,}
+                
             })
 
         # ===== 7. AGGREGATE =====
@@ -237,11 +238,14 @@ def analyze_vehicle(
         parts     = map_damage_to_parts(results)
         insurance = insurance_advice(overall_severity, cost)
 
+        
         # ── Accident flag ─────────────────────────────────────────
         accident_flag = damage_count >= 2 and overall_severity == "severe"
         if accident_flag:
             cost = int(cost * 2)
 
+        
+        
         # ── Prevention hint ───────────────────────────────────────
         if accident_flag:
             prevention = "Maintain safe distance and avoid high-speed collisions"
@@ -297,8 +301,9 @@ def analyze_vehicle(
         with open("outputs/report.json", "w") as f:
             json.dump(report, f, indent=4)
 
-        cv2.imwrite("outputs/original.jpg", image_cv)
-
+        #cv2.imwrite("outputs/original.jpg", image_cv)  --old ouput path - kept for ref
+        #cv2.imwrite("outputs/detections.jpg", bbox_img)  --old ouput path-kept for ref
+        
         bbox_img = image_cv.copy()
         for det in results:
             x1, y1, x2, y2 = det["bbox"]
@@ -306,7 +311,14 @@ def analyze_vehicle(
             cv2.rectangle(bbox_img, (x1, y1), (x2, y2), (0, 255, 0), 2)
             cv2.putText(bbox_img, det["type"], (x1, y1 - 10),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 2)
-        cv2.imwrite("outputs/detections.jpg", bbox_img)
+            
+        original_path   = f"outputs/{file_id}_original.jpg"
+        detections_path = f"outputs/{file_id}_detections.jpg"
+
+        cv2.imwrite(original_path, image_cv)
+        cv2.imwrite(detections_path, bbox_img)
+                
+        
 
         # ===== 10. RESPONSE =====
         return {
@@ -330,6 +342,9 @@ def analyze_vehicle(
             "report":      report,
             "explanation": explanation,
             "metadata":    metadata,
+
+            "images":{"original":original_path,
+                 "detections":detections_path}
         }
 
     except Exception as e:

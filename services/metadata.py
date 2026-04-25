@@ -32,8 +32,8 @@ def get_metadata(final_vehicle, report):
 
     cost = report.get("estimated_cost", 0)
     
-    if len(filtered)<5:
-        filtered = df.copy()
+    filtered = df.copy()
+    
 
     # ---- VEHICLE CLASSIFICATION ----
     filtered["vehicle_class"] = filtered["name"].apply(classify_vehicle_type)
