@@ -13,12 +13,12 @@ from models.severity_model     import predict_severity
 from models.damage_model_type  import analyze_damage_depth,predict_damage_type
 from services.metadata         import get_metadata
 
-from utils.llm_explainer       import generate_explanation
+from services.llm_explainer       import generate_explanation
 from utils.cost_estimator      import estimate_repair_cost
 from utils.part_mapper         import map_damage_to_parts
 from utils.insurance_advisor   import insurance_advice
-from utils.report_generator    import generate_damage_report
-from utils.clear_outputs       import clear_old_outputs
+from services.report_generator    import generate_damage_report
+#from utils.clear_outputs       import clear_old_outputs
 
 from config import fusion_weights,depth_normalizer,label_conf_threshold
 from config import area_rules,type_weights_threshold,severity_thresholds

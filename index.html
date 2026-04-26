@@ -91,7 +91,57 @@
   color: #0f0;
 }
 
-  /* GRID BACKGROUND */
+#chatToggle {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  background: #d4ff4f;
+  color: black;
+  padding: 12px;
+  border-radius: 50%;
+  cursor: pointer;
+  z-index: 999;
+}
+
+#chatBox {
+  position: fixed;
+  bottom: 80px;
+  right: 20px;
+  width: 300px;
+  height: 400px;
+  background: #111;
+  border: 1px solid #d4ff4f;
+  display: none;
+  flex-direction: column;
+  z-index: 999;
+}
+
+#chatMessages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px;
+  font-size: 13px;
+}
+
+.chat-input {
+  display: flex;
+}
+
+.chat-input input {
+  flex: 1;
+  padding: 8px;
+  background: black;
+  color: white;
+  border: none;
+}
+
+.chat-input button {
+  background: #d4ff4f;
+  border: none;
+  padding: 8px;
+}
+
+/* GRID BACKGROUND */
   body::before {
     content: '';
     position: fixed;
@@ -682,6 +732,20 @@
 </style>
 </head>
 <body>
+  
+  <!---MOVE CHAT HERE -->
+<div id="chatToggle" onclick="toggleChat()">💬</div>
+
+<div id="chatBox">
+  <div id="chatMessages"></div>
+
+  <div class="chat-input">
+    <input id="chatInput" placeholder="Ask about damage...(type 'clear' to reset)"" />
+    <button id="micBtn">🎤</button>
+    <button onclick="sendChat()">Send</button>
+    <button onclick="resetChat()">🧹</button>
+  </div>
+</div>
 
 <header>
   <div class="wrap">
@@ -720,8 +784,14 @@
         <textarea id="textInput" placeholder="e.g. I need to check if this is covered by insurance..."></textarea>
       </div>
       <div class="form-group">
-        <label>Vehicle Type (optional)</label>
-        <input type="text" id="vehicleInput" placeholder="e.g. sedan, SUV, truck">
+        <label>Vehicle Type (Mandatory) </label>
+        <select id="vehicleType">
+          <option value="">Auto-detect</option>
+          <option value="car">Car</option>
+          <option value="suv">SUV</option>
+          <option value="sedan">Sedan</option>
+          <option value="motorcycle">Motorcycle</option>
+      </select>
       </div>
     </div>
 
@@ -742,6 +812,37 @@
 </main>
 
 <script>
+
+// ===== VOICE INPUT =====
+const micBtn = document.getElementById("micBtn");
+
+if ("webkitSpeechRecognition" in window) {
+    const recognition = new webkitSpeechRecognition();
+    recognition.continuous = false;
+    recognition.interimResults = false;
+
+    micBtn.onclick = () => {
+        recognition.start();
+    };
+
+    recognition.onresult = (e) => {
+      const transcript = e.results[0][0].transcript;
+      const input = document.getElementById("chatInput");
+
+      input.value = transcript;
+
+      // auto send
+      sendChat();
+    };
+
+    recognition.onerror = (e) => {
+        console.log("Voice error:", e);
+    };
+} else {
+    micBtn.style.display = "none"; // hide if not supported
+}
+
+
 const API = 'http://127.0.0.1:8000';
 const loadingMessages = [
   'Running binary classifier...',
@@ -788,13 +889,84 @@ function handleFile(file) {
   reader.readAsDataURL(file);
 }
 
-// ── Analyse ──────────────────────────────────────────
+// ── CHAT SYSTEM ───────
+
+function toggleChat() {
+  const box = document.getElementById("chatBox");
+  box.style.display = box.style.display === "none" ? "flex" : "none";
+}
+
+async function sendChat() {
+  const input = document.getElementById("chatInput");
+  const msg = input.value;
+  const lowerMsg = msg.trim().toLowerCase(); // ✅ ADD THIS LINE
+
+  //  RESET COMMAND
+  if (lowerMsg === "exit" || lowerMsg === "clear") {
+    document.getElementById("chatMessages").innerHTML = "";
+    input.value = "";
+    window.selectedDamage = null;
+    return;
+  }
+
+
+  if (!msg) return;
+
+  const chatMessages = document.getElementById("chatMessages");
+
+  // show user message
+  chatMessages.innerHTML += `<div><b>You:</b> ${msg}</div>`;
+
+  // use your API response as context
+  const context = {
+    report: window.currentData?.report,
+    damage: window.currentData?.damage,
+    intent: window.currentData?.intent,
+    selected_damage: window.selectedDamage || null
+  };
+
+  try {
+    const res = await fetch(`${API}/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: msg,
+        context: context
+      })
+    });
+
+    const data = await res.json();
+
+    chatMessages.innerHTML += `<div><b>AI:</b> ${data.reply}</div>`;
+  } catch (err) {
+    chatMessages.innerHTML += `<div><b>AI:</b> Error connecting</div>`;
+  }
+
+  input.value = "";
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+// ===== ENTER KEY SUPPORT FOR CHAT =====
+document.getElementById("chatInput").addEventListener("keypress", function(e) {
+  if (e.key === "Enter") {
+    e.preventDefault(); // prevent newline
+    sendChat();
+  }
+});
+
+function resetChat() {
+  document.getElementById("chatMessages").innerHTML = "";
+  document.getElementById("chatInput").value = "";
+  window.selectedDamage = null;
+}
+
+// ── Analyse ────────
 async function analyse() {
   const file = fileInput.files[0];
   if (!file) { alert('Please select an image first.'); return; }
 
   const text = document.getElementById('textInput').value || 'general inquiry';
-  const vehicleType = document.getElementById('vehicleInput').value;
+  const vehicleType = document.getElementById('vehicleType').value;
 
   // Show loading
   document.getElementById('heroSection').style.display = 'none';
@@ -841,7 +1013,7 @@ function renderResults(data) {
   const el = document.getElementById('results');
   el.style.display = 'block';
 
-  // ✅ Error handling FIRST
+  //  Error handling FIRST
   if (data.error) {
     el.innerHTML = `
       <div class="error-box">⚠ ${data.error}</div>
@@ -850,8 +1022,9 @@ function renderResults(data) {
     return;
   }
 
-  // ✅ Store globally
+  //  Store globally
   window.currentData = data;
+  window.currentDetections = data.damage?.detections || [];
 
   // ── SAFE DATA EXTRACTION ──
   const report   = data.report || {};
@@ -980,10 +1153,20 @@ function renderResults(data) {
       </div>
 
       <div class="card card-full">
-        <div class="card-label">AI Explanation</div>
-        <div class="explanation">
-          ${formatExplanation(data.explanation || '')}
-        </div>
+        <div class="card-label">Summary</div>
+        <div class="explanation-text">
+          Get a detailed analysis using the assistant →
+          
+          • 💬 Ask questions about damage
+          • 🎤 Use voice input 
+          • 🖱 Click on image to inspect regions
+          • Use exit or clear or 🧹 to reset conversation
+          <br>
+          <b>Try asking:</b>
+          • Is this safe to drive?
+          • Should I claim insurance?
+          • How long will repair take?
+          </div>
       </div>
 
     </div>
@@ -1025,35 +1208,97 @@ function switchTab(type) {
   const img = document.getElementById('tabImage');
 
   const firstDetection = window.currentData?.damage?.detections?.[0];
+  const isClean = !firstDetection;
 
   const map = {
     detections: window.currentData?.images?.detections
       ? `${API}/${window.currentData.images.detections}`
-      : `${API}/outputs/detections.jpg`,
+      : `${API}/${window.currentData?.images?.original}`,
 
     original: window.currentData?.images?.original
       ? `${API}/${window.currentData.images.original}`
       : `${API}/outputs/original.jpg`,
 
-    gradcam: firstDetection?.visuals?.overlay_path
+    gradcam: !isClean && firstDetection?.visuals?.overlay_path
       ? `${API}/${firstDetection.visuals.overlay_path}`
       : null,
 
-    mask: firstDetection?.visuals?.mask_path
+    mask: !isClean && firstDetection?.visuals?.mask_path
       ? `${API}/${firstDetection.visuals.mask_path}`
       : null
   };
 
-  img.src = map[type] ? `${map[type]}?t=${Date.now()}` : '';
+  img.src = map[type]
+  ? `${map[type]}?t=${Date.now()}`
+  : `${API}/${window.currentData?.images?.original}?t=${Date.now()}`;
 }
+
+// ===== CLICK DAMAGE DETECTION =====
+document.addEventListener("click", function(e) {
+  const img = document.getElementById("tabImage");
+  if (!img || e.target !== img) return;
+
+  const rect = img.getBoundingClientRect();
+
+  const scaleX = img.naturalWidth / rect.width;
+  const scaleY = img.naturalHeight / rect.height;
+
+  const x = (e.clientX - rect.left) * scaleX;
+  const y = (e.clientY - rect.top) * scaleY;
+
+  const detections = window.currentDetections || [];
+
+  let selected = null;
+
+  for (let det of detections) {
+    const [x1, y1, x2, y2] = det.bbox;
+
+    if (x >= x1 && x <= x2 && y >= y1 && y <= y2) {
+      selected = det;
+      break;
+    }
+  }
+
+  if (selected) {
+    console.log("Selected:", selected);
+
+    // autofill chat
+    const input = document.getElementById("chatInput");
+
+    input.value = `Explain this ${selected.type} damage and cost`;
+
+    //window.selectedDamage = selected;
+
+    // auto send
+    sendChat();
+    
+    // store for context
+    window.selectedDamage = selected;
+  }
+});
+
+
 
 function reset() {
   document.getElementById('heroSection').style.display = 'block';
   document.getElementById('results').style.display = 'none';
   document.getElementById('previewWrap').style.display = 'none';
   document.getElementById('uploadZone').style.display = 'block';
+
   document.getElementById('fileInput').value = '';
   document.getElementById('results').innerHTML = '';
+
+  document.getElementById('textInput').value = '';
+  document.getElementById('vehicleType').value = '';
+
+  // CHAT RESET
+  const chatBox = document.getElementById('chatMessages');
+  if (chatBox) chatBox.innerHTML = '';
+
+  document.getElementById('chatInput').value = '';
+
+  //  IMPORTANT
+  window.currentData = null;
 }
 </script>
 </body>
