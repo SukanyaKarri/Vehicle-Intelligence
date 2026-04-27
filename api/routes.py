@@ -18,34 +18,16 @@ from utils.cost_estimator      import estimate_repair_cost
 from utils.part_mapper         import map_damage_to_parts
 from utils.insurance_advisor   import insurance_advice
 from services.report_generator    import generate_damage_report
-#from utils.clear_outputs       import clear_old_outputs
+from utils.severity_score       import compute_severity_score
 
-from config import fusion_weights,depth_normalizer,label_conf_threshold
-from config import area_rules,type_weights_threshold,severity_thresholds
+from config import label_conf_threshold, area_rules,severity_thresholds
 
 router = APIRouter()
 
 UPLOAD_DIR = "temp_uploads"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
-def compute_severity_score(severity_label, severity_conf, depth_score, yolo_conf, damage_type, label_conf):
-    base_map = {"minor": 0.3, "moderate": 0.6, "severe": 0.9}
-    base = base_map.get(severity_label, 0.3)
-    depth_norm = min(depth_score / depth_normalizer, 1.0)
-    type_weight_map = {
-        "scratch": 0.3, "dent": 0.5,
-        "lamp broken": 0.7, "glass shatter": 0.9, "tire flat": 1.0
-    }
-    type_weight = type_weights_threshold.get(damage_type, 0.5)
-    score = (
-        fusion_weights["base"] * base +
-        fusion_weights["severity_conf"]  * severity_conf +
-        fusion_weights["depth"] * depth_norm +
-        fusion_weights["yolo_conf"]  * yolo_conf +
-        fusion_weights["type_weight"]  * type_weight +
-        fusion_weights["label_conf"] * label_conf
-    )
-    return score
+
 
 @router.post("/analyze_vehicle")
 def analyze_vehicle(
@@ -121,12 +103,15 @@ def analyze_vehicle(
             detections = [{
                 "bbox": [0, 0, image_cv.shape[1], image_cv.shape[0]],
                 "confidence": 0.5,
-                "label": damage_type,   
+                "label": damage_type, 
+                #"area_ratio": 0.5  
             }]
 
         # ===== 6. PROCESS EACH DETECTION =====
-        os.makedirs("outputs", exist_ok=True)
-        #clear_old_outputs()
+        os.makedirs("outputs/original", exist_ok=True)
+        os.makedirs("outputs/yolo_detections", exist_ok=True)
+        os.makedirs("outputs/overlay", exist_ok=True)
+        os.makedirs("outputs/gradcam", exist_ok=True)
 
         results = []
 
@@ -161,12 +146,11 @@ def analyze_vehicle(
             heatmap     = depth_info.get("heatmap")
 
             # ── Save visuals ─────
-            #overlay_path = "outputs/overlay.jpg"
-            #mask_path    = "outputs/mask.jpg"
+            
             idx = len(results)
 
-            overlay_path = f"outputs/{file_id}_overlay_{idx}.jpg"
-            mask_path    = f"outputs/{file_id}_mask_{idx}.jpg"
+            overlay_path = f"outputs/overlay/{file_id}_overlay_{idx}.jpg"
+            mask_path    = f"outputs/gradcam/{file_id}_mask_{idx}.jpg"
 
             if overlay is not None:
                 cv2.imwrite(overlay_path, overlay)
@@ -174,13 +158,17 @@ def analyze_vehicle(
                 cv2.imwrite(mask_path, mask)
 
             # ── Depth fusion (boost severity if high depth score) ─
+            if "area_ratio" not in det or det["area_ratio"] is None:
+                det["area_ratio"] = 0.05
+
             score = compute_severity_score(
                 severity_label,
                 severity_conf,
                 depth_score,
                 det["confidence"],
                 det["label"],
-                det["label_confidence"]   
+                det["label_confidence"],
+                det.get("area_ratio",0)  
             )
 
             if score < severity_thresholds["minor"]:
@@ -207,7 +195,7 @@ def analyze_vehicle(
             if label == "crack" and area < 0.05:
                 final_severity = "minor"
 
-            results.append({
+            entry=({
                 "type":                det["label"],
                 "confidence":          det["confidence"],
                 "bbox":                det["bbox"],
@@ -223,6 +211,16 @@ def analyze_vehicle(
                 
             })
 
+            # 1. Safety note
+            if entry["type"] == "lamp broken":
+                entry["note"] = "Safety-critical component — verify manually"
+
+            # 2. Low confidence warning
+            if entry["confidence"] < 0.3:
+                entry["warning"] = "Low confidence detection"
+
+            results.append(entry)
+
         # ===== 7. AGGREGATE =====
         damage_count         = len(results)
         damage_types         = [r["type"] for r in results]
@@ -230,10 +228,25 @@ def analyze_vehicle(
         avg_severity_conf    = round(sum(severity_confidences) / max(damage_count, 1), 3)
 
         severity_order   = ["minor", "moderate", "severe"]
+        
+        # count by severity
+        minor_count = sum(1 for r in results if r["severity"] == "minor")
+        moderate_count = sum(1 for r in results if r["severity"] == "moderate")
+        severe_count = sum(1 for r in results if r["severity"] == "severe")
+
+        # base severity
         overall_severity = max(
             results, key=lambda x: severity_order.index(x["severity"])
         )["severity"]
 
+        #  multi-damage upgrade logic
+        if minor_count >= 4:
+            overall_severity = "moderate"
+
+        if moderate_count >= 2:
+            overall_severity = "severe"
+
+        
         cost      = estimate_repair_cost(results, overall_severity)
         parts     = map_damage_to_parts(results)
         insurance = insurance_advice(overall_severity, cost)
@@ -301,9 +314,6 @@ def analyze_vehicle(
         with open("outputs/report.json", "w") as f:
             json.dump(report, f, indent=4)
 
-        #cv2.imwrite("outputs/original.jpg", image_cv)  --old ouput path - kept for ref
-        #cv2.imwrite("outputs/detections.jpg", bbox_img)  --old ouput path-kept for ref
-        
         bbox_img = image_cv.copy()
         for det in results:
             x1, y1, x2, y2 = det["bbox"]
@@ -312,8 +322,8 @@ def analyze_vehicle(
             cv2.putText(bbox_img, det["type"], (x1, y1 - 10),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 2)
             
-        original_path   = f"outputs/{file_id}_original.jpg"
-        detections_path = f"outputs/{file_id}_detections.jpg"
+        original_path   = f"outputs/original/{file_id}_original.jpg"
+        detections_path = f"outputs/yolo_detections/{file_id}_detections.jpg"
 
         cv2.imwrite(original_path, image_cv)
         cv2.imwrite(detections_path, bbox_img)

@@ -45,7 +45,7 @@ criterion = nn.CrossEntropyLoss()
 optimizer = optim.Adam(model.parameters(), lr=0.0001)
 
 # ===== TRAIN LOOP =====
-EPOCHS = 12
+EPOCHS = 15
 best_acc = 0
 for epoch in range(EPOCHS):
     model.train()

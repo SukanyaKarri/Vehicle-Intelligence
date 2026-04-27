@@ -1,20 +1,20 @@
 {
-    "vehicle": "Ships",
+    "vehicle": "Car",
     "damage_summary": [
-        "scratch"
+        "lamp broken"
     ],
     "damage_count": 1,
-    "overall_severity": "minor",
-    "severity_confidence": 0.971,
+    "overall_severity": "moderate",
+    "severity_confidence": 0.941,
     "intent": "general",
-    "priority": "Low",
-    "estimated_cost": 1000,
+    "priority": "High",
+    "estimated_cost": 7500,
     "affected_parts": [
-        "paint surface"
+        "headlight"
     ],
     "recommended_action": "Schedule inspection",
-    "insurance_advice": "Insurance not required",
-    "cause": "Surface friction or minor contact",
+    "insurance_advice": "consider insurance based on policy",
+    "cause": "Impact or external collision",
     "accident_flag": false,
-    "prevention_hint": "Regular inspection helps avoid surface damage"
+    "prevention_hint": "Drive carefully and avoid minor impacts"
 }
