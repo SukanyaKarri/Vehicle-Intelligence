@@ -1,16 +1,16 @@
 {
     "vehicle": "Car",
     "damage_summary": [
-        "lamp broken"
+        "dent"
     ],
     "damage_count": 1,
     "overall_severity": "moderate",
-    "severity_confidence": 0.941,
+    "severity_confidence": 0.937,
     "intent": "general",
     "priority": "High",
-    "estimated_cost": 7500,
+    "estimated_cost": 4500,
     "affected_parts": [
-        "headlight"
+        "body panel"
     ],
     "recommended_action": "Schedule inspection",
     "insurance_advice": "consider insurance based on policy",

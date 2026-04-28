@@ -21,7 +21,7 @@ def compute_severity_score(
     base = base_map.get(severity_label, 0.4)
 
     # Log-normalized depth
-    depth_norm = min(math.log1p(depth_score) / math.log1p(depth_normalizer), 1.0)
+    depth_norm = min(depth_score / depth_normalizer, 1.0)
 
     # Area normalization
     area_norm = min(area_ratio, 1.0)
@@ -45,7 +45,7 @@ def compute_severity_score(
     )
 
     # strong physical constraint
-    area_gate = 0.6 + 0.4 * area_norm
-    score = score * area_gate
+    #area_gate = 0.6 + 0.4 * area_norm
+    #score = score * area_gate
 
     return score
