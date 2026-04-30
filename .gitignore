@@ -9,12 +9,10 @@ venv/
 data/
 Binary_Classifier_data/
 damage_type_data/
+severity_data/
 
 # Temporary uploads
 temp_uploads/
-
-# Model weights
-*.pth
 
 # Environment
 .env
@@ -25,4 +23,18 @@ temp_uploads/
 # Debug / scripts
 Useful_Ref_Scripts/
 
-severity_data/
+# YOLO outputs
+runs/
+outputs/
+
+# Model weights
+*.pt
+*.pth
+
+# OS junk
+.DS_Store
+
+# Debug / scripts
+Useful_Ref_Scripts/
+
+Useful_Ref_Scripts_2/
