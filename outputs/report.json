@@ -1,20 +1,27 @@
 {
-    "vehicle": "Car",
+    "vehicle": "car",
     "damage_summary": [
-        "dent"
+        "lamp broken",
+        "body deformation",
+        "dent",
+        "collision damage",
+        "scratch"
     ],
-    "damage_count": 1,
-    "overall_severity": "moderate",
-    "severity_confidence": 0.937,
+    "damage_count": 4,
+    "overall_severity": "severe",
+    "severity_confidence": 0.92,
     "intent": "general",
     "priority": "High",
-    "estimated_cost": 4500,
+    "estimated_cost": 38000,
     "affected_parts": [
-        "body panel"
+        "unknown part",
+        "body panel",
+        "paint surface",
+        "headlight"
     ],
-    "recommended_action": "Schedule inspection",
-    "insurance_advice": "consider insurance based on policy",
-    "cause": "Impact or external collision",
-    "accident_flag": false,
-    "prevention_hint": "Drive carefully and avoid minor impacts"
+    "recommended_action": "Immediate repair required",
+    "insurance_advice": "File insurance claim recommended",
+    "cause": "High-impact collision",
+    "accident_flag": true,
+    "prevention_hint": "Maintain safe distance and avoid high-speed collisions"
 }

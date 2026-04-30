@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 import cv2
 
 # PATH (KEEP AS STRING)
-image_path = r"E:\E drive\Python Practice\Udemy_DA_python\AI-ML-Intersnship-Vehicle Damage Detection Project\damage_type_data\val\dent\29_45.jpg"
+image_path = r"C:\Users\ABC\OneDrive\Pictures\My\Vehicle Detection Sample Damge Files\Testing\Severe\Multi-d1.webp"
 
 # Read image separately
 image = cv2.imread(image_path)

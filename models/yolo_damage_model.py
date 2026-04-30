@@ -5,11 +5,6 @@ import os
 # PATH
 MODEL_PATH = os.path.join(
     os.path.dirname(__file__),
-    "..",
-    "runs",
-    "detect",
-    "train-2",   
-    "weights",
     "best.pt"
 )
 

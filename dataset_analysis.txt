@@ -1,0 +1,26 @@
+TQVCD #
+
+-- Front Crushed
+-- Front Crushed
+-- Rear Breakage
+-- Rear Crushed
+-- front/rear normal wil use for clear images/no damge ones
+
+Coco
+
+Train--COCO_mul_train_annos.json
+--headlamp, front_bumper, hood, door, rear_bumper.
+
+Val:COCO_mul_val_annos.json:
+--headlamp, front_bumper, hood, door, rear_bumper.
+
+VehiDE
+--has Train via annos file
+-- has Val via annos file
+
+
+Roboflow(download datsets in both format)
+-- yolov8 has data.yaml file and one more.yaml file, has images and lable
+-- coco has annotation.coco with boudin g boxes and id area
+
+

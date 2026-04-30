@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from api.routes import router
+from api.routes2_new_classes import router as exp_router
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,6 +11,7 @@ app = FastAPI(title="Vehicle Damage API")
 
 # THEN include routers
 app.include_router(router)
+app.include_router(exp_router)
 app.include_router(chat_router)
 
 # Middleware
