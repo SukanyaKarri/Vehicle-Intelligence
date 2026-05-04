@@ -11,7 +11,7 @@ IMAGE_DIRS = [
     "data/merged_yolo_dataset/images/val"
 ]
 
-REMOVE_CLASSES = {8, 9}  # windshield crack, mirror damage
+REMOVE_CLASSES = {8, 9} 
 
 
 def process_folder(label_dir, image_dir):
