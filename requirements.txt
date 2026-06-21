@@ -4,3 +4,4 @@ groq
 pandas
 opencv-python-headless
 pillow
+torch
