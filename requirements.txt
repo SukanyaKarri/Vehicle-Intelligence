@@ -5,3 +5,8 @@ pandas
 opencv-python-headless
 pillow
 torch
+torchvision
+numpy
+python-dotenv
+ultralytics
+scikit-learn
