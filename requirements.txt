@@ -3,3 +3,4 @@ uvicorn
 groq
 pandas
 opencv-python-headless
+pillow
