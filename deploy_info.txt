@@ -1,0 +1,49 @@
+REPO: https://github.com/SukanyaKarri/Vehicle-Intelligence
+BRANCH: update-readme
+
+MODELS (expected filenames)
+- vehicle_model.pth
+- damage_type_model.pth
+- severity_model.pth
+- models/best.pt
+
+S3 layout (recommended)
+s3://<MODEL_BUCKET>/models/vehicle_model.pth
+s3://<MODEL_BUCKET>/models/damage_type_model.pth
+s3://<MODEL_BUCKET>/models/severity_model.pth
+s3://<MODEL_BUCKET>/models/best.pt
+
+ENV VARS & SECRETS
+- MODEL_S3_PREFIX (e.g., s3://<MODEL_BUCKET>/models)
+- API_KEY (store in AWS Secrets Manager and give this ARN to the ECS task)
+- CUDA_VISIBLE_DEVICES (optional to force CPU)
+
+AWS resources recommended
+- ECR repository: vehicle-intel
+- ECS cluster: vehicle-intel-cluster (Fargate)
+- Task family: vehicle-intel-task
+- ALB -> Target group -> ECS tasks (container port 8000)
+- CloudWatch logs group: /ecs/vehicle-intel
+
+Quick push/build commands (mentor or deployer runs these)
+REGION=<AWS_REGION>
+ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+REPO_URI=$ACCOUNT_ID.dkr.ecr.$REGION.amazonaws.com/vehicle-intel
+
+docker build -t vehicle-intel:latest .
+aws ecr create-repository --repository-name vehicle-intel --region $REGION || true
+aws ecr get-login-password --region $REGION | docker login --username AWS --password-stdin $REPO_URI
+docker tag vehicle-intel:latest $REPO_URI:latest
+docker push $REPO_URI:latest
+
+Smoke test (local)
+uvicorn main:app --reload --host 127.0.0.1 --port 8000
+curl -X POST "http://127.0.0.1:8000/analyze_vehicle" -F "text=smoke" -F "image=@sample_image.jpg"
+
+Smoke test (deployed)
+curl -X POST "http://<ALB_DNS>/analyze_vehicle" -F "text=smoke" -F "image=@sample_image.jpg"
+
+Notes for mentor
+- If GPU inference is required, use SageMaker endpoints or EC2 GPU instances for models; keep FastAPI on Fargate.
+- Do not store model checkpoints in GitHub. Use S3 or Git LFS if necessary.
+- Provide the Secrets Manager ARN and S3 prefix once created.   
