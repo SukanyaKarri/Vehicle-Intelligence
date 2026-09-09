@@ -30,3 +30,8 @@ app.mount("/outputs", StaticFiles(directory="outputs"), name="outputs")
 @app.get("/")
 def home():
     return RedirectResponse(url="/docs")
+
+# Health endpoint for ALB / load balancer checks
+@app.get("/health")
+def health():
+    return {"status": "ok"}
