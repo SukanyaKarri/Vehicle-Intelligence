@@ -194,6 +194,8 @@ def analyze_vehicle(
 
             if label == "crack" and area < 0.05:
                 final_severity = "minor"
+            if label == "smash":
+                final_severity = "severe"
 
             entry=({
                 "type":                det["label"],
