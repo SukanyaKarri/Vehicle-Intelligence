@@ -1,4 +1,4 @@
-REPO: https://github.com/SukanyaKarri/Vehicle-Intelligence
+uvicorn main:app --reload --host 0.0.0.0 --port 8000REPO: https://github.com/SukanyaKarri/Vehicle-Intelligence
 BRANCH: update-readme
 
 MODELS (expected filenames)
